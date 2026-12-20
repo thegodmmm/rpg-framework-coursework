@@ -1,15 +1,6 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# Служебные превью и временные файлы
-_preview_*.png
-*.tmp
-
-# ОС и редакторы
-Thumbs.db
-desktop.ini
-.idea/
-.vscode/
+# Сборка
+lab02
+lab02.exe
+*.o
+*.obj
+build/
