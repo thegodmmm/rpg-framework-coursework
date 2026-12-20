@@ -1,2 +1,6 @@
-*.pyc
-__pycache__/
+# Сборка
+lab02
+lab02.exe
+*.o
+*.obj
+build/
