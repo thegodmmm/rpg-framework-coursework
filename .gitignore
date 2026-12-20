@@ -1,6 +1,2 @@
-# Сборка
-lab02
-lab02.exe
-*.o
-*.obj
-build/
+*.pyc
+__pycache__/
