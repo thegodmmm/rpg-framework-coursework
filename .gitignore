@@ -1,6 +1,10 @@
 # Сборка
 lab02
 lab02.exe
+lab03
+lab03.exe
 *.o
 *.obj
 build/
+bin/
+obj/
