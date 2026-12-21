@@ -28,14 +28,51 @@ Inventory::~Inventory()
     std::cout << "~Inventory: инвентарь уничтожен, предметы не удаляются (их создали снаружи).\n";
 }
 
+void Inventory::PruneExpired()
+{
+    std::size_t write = 0;
+    for (std::size_t i = 0; i < m_itemCount; ++i)
+    {
+        if (!m_items[i].expired())
+        {
+            if (write != i)
+            {
+                m_items[write] = m_items[i];
+            }
+            ++write;
+        }
+    }
+    for (std::size_t i = write; i < m_itemCount; ++i)
+    {
+        m_items[i].reset();
+    }
+    m_itemCount = write;
+}
+
 double Inventory::GetTotalWeight() const
 {
     double total = 0.0;
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
-        total += m_items[i]->GetWeight();
+        if (std::shared_ptr<Item> item = m_items[i].lock())
+        {
+            total += item->GetWeight();
+        }
     }
     return total;
+}
+
+std::size_t Inventory::GetItemCount() const
+{
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < m_itemCount; ++i)
+    {
+        if (!m_items[i].expired())
+        {
+            ++count;
+        }
+    }
+    return count;
 }
 
 bool Inventory::CanPut(const Item& item) const
@@ -43,13 +80,14 @@ bool Inventory::CanPut(const Item& item) const
     return GetTotalWeight() + item.GetWeight() <= m_capacity;
 }
 
-bool Inventory::Put(Item* item)
+bool Inventory::Put(const std::shared_ptr<Item>& item)
 {
-    if (item == nullptr)
+    if (!item)
     {
         std::cout << "[Отказ] Инвентарь: нельзя положить пустой указатель.\n";
         return false;
     }
+    PruneExpired();
     if (m_itemCount >= kMaxItems)
     {
         std::cout << "[Отказ] Инвентарь: достигнут предел " << kMaxItems << " предметов.\n";
@@ -64,7 +102,7 @@ bool Inventory::Put(Item* item)
     }
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
-        if (m_items[i] == item)
+        if (m_items[i].lock() == item)
         {
             std::cout << "[Отказ] Инвентарь: предмет «" << item->GetName() << "» уже лежит здесь.\n";
             return false;
@@ -77,42 +115,53 @@ bool Inventory::Put(Item* item)
     return true;
 }
 
-bool Inventory::Take(Item* item)
+bool Inventory::Take(const std::shared_ptr<Item>& item)
 {
+    if (!item)
+    {
+        std::cout << "[Отказ] Инвентарь: предмета в инвентаре нет.\n";
+        return false;
+    }
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
-        if (m_items[i] == item)
+        if (m_items[i].lock() == item)
         {
             for (std::size_t j = i + 1; j < m_itemCount; ++j)
             {
                 m_items[j - 1] = m_items[j];
             }
             --m_itemCount;
-            m_items[m_itemCount] = nullptr;
+            m_items[m_itemCount].reset();
             std::cout << "Inventory: предмет «" << item->GetName() << "» изъят, суммарный вес "
                       << GetTotalWeight() << ".\n";
             return true;
         }
     }
+    PruneExpired();
     std::cout << "[Отказ] Инвентарь: предмета в инвентаре нет.\n";
     return false;
 }
 
 std::string Inventory::GetContents() const
 {
-    if (m_itemCount == 0)
-    {
-        return "пусто";
-    }
     std::ostringstream out;
     out << std::fixed << std::setprecision(1);
+    bool hasItems = false;
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
-        if (i > 0)
+        if (std::shared_ptr<Item> item = m_items[i].lock())
         {
-            out << ", ";
+            if (hasItems)
+            {
+                out << ", ";
+            }
+            out << item->GetName();
+            hasItems = true;
         }
-        out << m_items[i]->GetName();
+    }
+    if (!hasItems)
+    {
+        return "пусто";
     }
     out << " (вес " << GetTotalWeight() << ")";
     return out.str();

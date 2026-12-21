@@ -20,8 +20,7 @@ EntityType::~EntityType()
     std::cout << "~EntityType: тип «" << m_name << "» начинает уничтожение, его свойства уходят вместе с ним.\n";
     for (std::size_t i = 0; i < m_propertyCount; ++i)
     {
-        delete m_properties[i];
-        m_properties[i] = nullptr;
+        m_properties[i].reset();
     }
     m_propertyCount = 0;
     std::cout << "~EntityType: тип «" << m_name << "» уничтожен.\n";
@@ -40,7 +39,7 @@ bool EntityType::AddProperty(std::string_view name, std::string_view unit, doubl
         std::cout << "[Отказ] Тип «" << m_name << "»: свойство «" << name << "» уже добавлено.\n";
         return false;
     }
-    m_properties[m_propertyCount] = new Property(name, unit, defaultValue, minimum, maximum);
+    m_properties[m_propertyCount] = std::make_unique<Property>(name, unit, defaultValue, minimum, maximum);
     ++m_propertyCount;
     return true;
 }
@@ -57,7 +56,7 @@ bool EntityType::AddProperty(const Property& property)
         std::cout << "[Отказ] Тип «" << m_name << "»: свойство «" << property.GetName() << "» уже добавлено.\n";
         return false;
     }
-    m_properties[m_propertyCount] = new Property(property);
+    m_properties[m_propertyCount] = std::make_unique<Property>(property);
     ++m_propertyCount;
     return true;
 }
@@ -68,7 +67,7 @@ const Property* EntityType::FindProperty(std::string_view name) const
     {
         if (m_properties[i]->GetName() == name)
         {
-            return m_properties[i];
+            return m_properties[i].get();
         }
     }
     return nullptr;
