@@ -1,4 +1,4 @@
-namespace Rpg.Lab03;
+namespace Rpg.Lab04;
 
 /// <summary>
 /// Тип сущности: шаблон, из которого создаются экземпляры (персонаж, предмет, локация).
@@ -17,6 +17,21 @@ public class EntityType
         _name = name;
         _kind = kind;
         Console.WriteLine($"EntityType: создан тип «{_name}» ({_kind}).");
+    }
+
+    // Глубокая копия: каждое свойство создаётся заново, у копии типа свои экземпляры Property.
+    public EntityType(EntityType other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        _name = other._name;
+        _kind = other._kind;
+        foreach (Property property in other._properties)
+        {
+            _properties.Add(property.Copy());
+        }
+
+        Console.WriteLine($"EntityType(копия): тип «{_name}» скопирован глубоко ({_properties.Count} свойств).");
     }
 
     public string Name => _name;

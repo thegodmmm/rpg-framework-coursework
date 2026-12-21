@@ -1,7 +1,8 @@
-using System.Runtime.CompilerServices;
 using System.Text;
+using static System.Math;
+using ItemCatalog = System.Collections.Generic.Dictionary<string, Rpg.Lab04.BaseItem>;
 
-namespace Rpg.Lab03;
+namespace Rpg.Lab04;
 
 internal static class Program
 {
@@ -11,155 +12,170 @@ internal static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
 
-        DemoComposition();
-        DemoAggregationLifetime();
-        DemoRules();
-        DemoReferencesAndCopies();
-        DemoResourceRelease();
-        DemoGarbageCollector();
+        DemoHierarchy();
+        DemoConstructorsAndCopies();
+        DemoEquality();
+        DemoStrings();
+        DemoStaticAndThis();
     }
 
-    // Композиция: свойства — части типа, тип создаёт их сам и наружу не отдаёт.
-    private static void DemoComposition()
+    // Тип предмета с одним свойством: общий для демонстрации наследования и копирования.
+    private static EntityType MakeType(string name, string propertyName, double defaultValue, double minimum, double maximum)
     {
-        PrintHeader("Композиция: тип и его свойства");
-        {
-            var character = new EntityType("Персонаж", "персонаж");
-            character.AddProperty("здоровье", "ед.", 100.0, 0.0, 100.0);
-            character.AddProperty("сила", "ед.", 10.0, 0.0, 30.0);
-            Console.WriteLine($"Свойств у типа: {character.PropertyCount}");
-            if (character.MakeDefaultValue("здоровье", out double health))
-            {
-                Console.WriteLine(FormattableString.Invariant($"Здоровье по умолчанию: {health}"));
-            }
+        var type = new EntityType(name, "предмет");
+        type.AddProperty(propertyName, "ед.", defaultValue, minimum, maximum);
+        return type;
+    }
 
-            Console.WriteLine($"Тип: {character}");
+    // Массив BaseItem[]: разные наследники, работа через ссылку на базовый класс.
+    private static void DemoHierarchy()
+    {
+        PrintHeader("Иерархия: массив BaseItem[] и вызовы через базовый класс");
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+
+        BaseItem[] items =
+        {
+            new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий"),
+            new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука"),
+            new Weapon("кинжал", 1.5, 3.0, weaponType, 4.0, "колющий"),
+        };
+
+        // Псевдоним типа из директивы using: ItemCatalog вместо длинного имени Dictionary.
+        ItemCatalog catalog = new();
+        foreach (BaseItem item in items)
+        {
+            Console.WriteLine(item.Describe());
+            Console.WriteLine(FormattableString.Invariant(
+                $"  сила через BaseItem: {item.Power:F1}, инв. № {item.InventoryNumber}, тип «{item.Type.Name}»"));
+            catalog[item.Name] = item;
         }
 
-        Console.WriteLine("После блока ссылок на тип нет, но объект ещё не уничтожен: это сделает сборщик мусора позже.");
-    }
-
-    // Агрегация: предмет создан снаружи; исчезновение ссылки на инвентарь не уничтожает предмет.
-    private static void DemoAggregationLifetime()
-    {
-        PrintHeader("Агрегация: время жизни предмета и инвентаря");
-        var sword = new Item("меч", 6.0, 5.0);
+        if (catalog.TryGetValue("меч", out BaseItem? found) && found is not null)
         {
-            var bag = new Inventory(10.0);
-            bag.Put(sword);
-            Console.WriteLine($"Инвентарь: {bag}");
-            Console.WriteLine("-- выход из вложенного блока: ссылка на инвентарь исчезает, предмет остаётся");
+            Console.WriteLine($"Из каталога (псевдоним using): {found.Describe()}");
         }
 
-        Console.WriteLine($"После блока инвентаря предмет жив: {sword}");
-        sword.Wear(2.0);
-        Console.WriteLine($"После блока предмет жив и работает: {sword}");
+        // using static System.Math: Max вызывается без имени класса.
+        double reduced = Max(0.0, ((Weapon)items[0]).Damage - 2.0);
+        Console.WriteLine(FormattableString.Invariant(
+            $"Урон меча после снижения на 2: {reduced:F1} (Max из using static System.Math)"));
     }
 
-    // Проверка правил предметной области: корректное действие, затем нарушение правила и отказ.
-    private static void DemoRules()
+    // Конструкторы с вызовом base(...) / this(...) и два вида копирования.
+    private static void DemoConstructorsAndCopies()
     {
-        PrintHeader("Проверка правил: корректное действие, затем нарушение правила и отказ");
+        PrintHeader("Конструкторы и копирование: MemberwiseClone(), конструктор копирования, Clone()");
+        EntityType type = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+
+        Console.WriteLine("-- конструктор по умолчанию Weapon():");
+        var defaultWeapon = new Weapon();
+        Console.WriteLine($"defaultWeapon: {defaultWeapon.Describe()}");
+
+        Console.WriteLine("-- конструктор с параметрами (вызов base(...)):");
+        var original = new Weapon("меч", 6.0, 5.0, type, 8.0, "рубящий");
+        Console.WriteLine($"Оригинал: {original.Describe()}; свойств в типе: {original.Type.PropertyCount}");
+
+        Console.WriteLine("-- поверхностная копия MemberwiseClone(): общий вложенный тип");
+        BaseItem shallow = original.ShallowCopy();
+        Console.WriteLine($"Один и тот же объект типа: {ReferenceEquals(original.Type, shallow.Type)}");
+        shallow.AddTypeProperty("редкость", "ур.", 1.0, 0.0, 5.0);
+        Console.WriteLine($"Свойств в типе оригинала после изменения у поверхностной копии: {original.Type.PropertyCount}");
+        Console.WriteLine($"Свойств в типе поверхностной копии: {shallow.Type.PropertyCount}");
+
+        Console.WriteLine("-- глубокая копия Clone(): собственный экземпляр типа");
+        BaseItem deep = original.Clone();
+        Console.WriteLine($"Один и тот же объект типа: {ReferenceEquals(original.Type, deep.Type)}");
+        deep.AddTypeProperty("качество", "ур.", 2.0, 0.0, 5.0);
+        Console.WriteLine($"Свойств в типе оригинала после изменения у глубокой копии: {original.Type.PropertyCount}");
+        Console.WriteLine($"Свойств в типе глубокой копии: {deep.Type.PropertyCount}");
+
+        Console.WriteLine("-- прямое копирование конструктором: new Weapon(original)");
+        var direct = new Weapon(original);
+        direct.AddTypeProperty("вес_в_руке", "ед.", 1.0, 0.0, 3.0);
+        Console.WriteLine($"Свойств у оригинала: {original.Type.PropertyCount}, у direct: {direct.Type.PropertyCount}");
+    }
+
+    // Сравнение по содержимому: Equals и GetHashCode согласованы между собой.
+    private static void DemoEquality()
+    {
+        PrintHeader("Сравнение по содержимому: Equals и GetHashCode");
+        var first = new Weapon("меч", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 8.0, "рубящий");
+        var same = new Weapon("меч", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 8.0, "рубящий");
+        var other = new Weapon("меч", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 4.0, "колющий");
+
+        Console.WriteLine($"first.Equals(same): {first.Equals(same)}");
+        Console.WriteLine($"first == same по ссылкам (ReferenceEquals): {ReferenceEquals(first, same)}");
+        Console.WriteLine($"first.GetHashCode() == same.GetHashCode(): {first.GetHashCode() == same.GetHashCode()}");
+        Console.WriteLine($"first.Equals(other): {first.Equals(other)}");
+        Console.WriteLine($"first.Equals(null): {first.Equals(null)}");
+    }
+
+    // Обработка строк по теме проекта: конкатенация, поиск, подстрока, сравнение.
+    private static void DemoStrings()
+    {
+        PrintHeader("Строки: конкатенация, IndexOf, Substring, сравнение");
+        var sword = new Weapon("Стальной меч рассвета", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 8.0,
+            "рубящий");
+        string name = sword.Name;
+        string damageType = sword.DamageType;
+
+        string label = sword.Type.Name + ": " + name + " (" + damageType + ")";
+        Console.WriteLine($"Конкатенация: {label}");
+        label += " — редкий";
+        Console.WriteLine($"+=: {label}");
+
+        string word = "меч";
+        int pos = name.IndexOf(word, StringComparison.Ordinal);
+        if (pos >= 0)
+        {
+            Console.WriteLine($"IndexOf(\"{word}\") = {pos} (позиция в символах UTF-16)");
+            Console.WriteLine($"Substring({pos}, {word.Length}) = «{name.Substring(pos, word.Length)}»");
+        }
+
+        string part = "рассвет";
+        int partPos = name.IndexOf(part, StringComparison.Ordinal);
+        if (partPos >= 0)
+        {
+            Console.WriteLine($"Выделено слово: «{name.Substring(partPos, part.Length)}»");
+        }
+
+        Console.WriteLine($"name == \"Стальной меч рассвета\": {name == "Стальной меч рассвета"}");
+        Console.WriteLine($"name.Equals(\"Стальной меч рассвета\"): {name.Equals("Стальной меч рассвета", StringComparison.Ordinal)}");
+        Console.WriteLine($"name.StartsWith(\"Стальной\"): {name.StartsWith("Стальной", StringComparison.Ordinal)}");
+    }
+
+    // Статические члены, передача this в Inventory и полиморфные предметы в инвентаре.
+    private static void DemoStaticAndThis()
+    {
+        PrintHeader("Статические члены, this и инвентарь");
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
         var bag = new Inventory(10.0);
-        var sword = new Item("меч", 10.0, 5.0);
-        var shield = new Item("щит", 5.0, 8.0);
+        var sword = new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
+        var shield = new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
 
-        Console.WriteLine("-- правило 2 (вместимость 10.0), корректное действие: меч весом 10.0 помещается в пустой инвентарь:");
         if (sword.TakeFrom(bag))
         {
             bag.Put(sword);
         }
 
-        Console.WriteLine($"Инвентарь: {bag}");
-
-        Console.WriteLine("-- правило 2, нарушение: щит весом 5.0 не помещается к мечу:");
         if (shield.TakeFrom(bag))
         {
             bag.Put(shield);
         }
 
-        Console.WriteLine($"Инвентарь после отказа: {bag}");
+        Console.WriteLine($"В инвентаре: {bag}");
+        Console.WriteLine($"sword через BaseItem: {((BaseItem)sword).Describe()}");
+        Console.WriteLine($"shield через BaseItem: {((BaseItem)shield).Describe()}");
 
-        Console.WriteLine("-- правило 5: меч изношен на 5.0 и перешёл в состояние «сломан»:");
-        sword.Wear(5.0);
-        Console.WriteLine($"Состояние меча: {sword}");
-
-        Console.WriteLine("-- правило 3: сломанный меч нельзя взять:");
-        if (sword.TakeFrom(bag))
-        {
-            bag.Put(sword);
-        }
-
-        Console.WriteLine($"Инвентарь после отказа: {bag} (сломанный меч в инвентарь не попал)");
-
-        Console.WriteLine("-- ремонт: правило 3 перестаёт срабатывать, меч снова можно взять:");
+        sword.Wear(1.0);
+        Console.WriteLine($"После износа: {sword}");
         bag.Take(sword);
-        sword.Repair();
-        Console.WriteLine($"Состояние меча: {sword}");
-        if (sword.TakeFrom(bag))
-        {
-            bag.Put(sword);
-        }
+        Console.WriteLine($"После изъятия меча: {bag}");
 
-        Console.WriteLine($"Инвентарь: {bag}");
+        Console.WriteLine($"Выдано инвентарных номеров: {BaseItem.IssuedNumberCount}");
+        Console.WriteLine($"Следующий номер без объекта: {BaseItem.NextInventoryNumber()}");
+        Console.WriteLine($"Выдано инвентарных номеров после вызова: {BaseItem.IssuedNumberCount}");
     }
-
-    // Ссылки и копии: переменная класса хранит ссылку на объект, а переменная структуры — значение.
-    private static void DemoReferencesAndCopies()
-    {
-        PrintHeader("Ссылки и копии: класс и структура");
-        var sword = new Item("меч", 6.0, 5.0);
-        Item alias = sword; // вторая ссылка на тот же объект
-        alias.Wear(2.0);
-        Console.WriteLine($"После изменения через alias: {sword}");
-        Console.WriteLine($"sword и alias — один объект: {ReferenceEquals(sword, alias)}");
-
-        var original = new Durability { Current = 5.0, Limit = 5.0 };
-        Durability copy = original; // копия значения, а не ссылка
-        copy.Current -= 2.0;
-        Console.WriteLine($"Структура: original = {original}, copy = {copy} — изменилась только копия");
-    }
-
-    // Освобождение ресурса без деструктора: IDisposable и using.
-    private static void DemoResourceRelease()
-    {
-        PrintHeader("Освобождение ресурса: IDisposable и using");
-        using (var log = new InventoryLog("Журнал инвентаря"))
-        {
-            var bag = new Inventory(10.0);
-            var sword = new Item("меч", 6.0, 5.0);
-            if (sword.TakeFrom(bag))
-            {
-                bag.Put(sword);
-            }
-
-            log.Write($"в инвентаре: {bag}");
-            log.Write("выходим из блока using — дальше Dispose()");
-        }
-
-        Console.WriteLine("После блока using: журнал закрыт, предмет «меч» жив (его уберёт только сборщик мусора).");
-    }
-
-    // Сборщик мусора: объект без ссылок уничтожается не при выходе из блока, а после сборки.
-    private static void DemoGarbageCollector()
-    {
-        PrintHeader("Сборщик мусора: WeakReference и GC.Collect");
-        WeakReference<Item> watcher = CreateTemporaryItem();
-        Console.WriteLine($"После выхода из метода объект ещё жив: {IsAlive(watcher)}");
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        Console.WriteLine($"После GC.Collect объект жив: {IsAlive(watcher)}");
-    }
-
-    // Объект создаётся в отдельном невстраиваемом методе, чтобы локальная переменная не удерживала его.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference<Item> CreateTemporaryItem()
-    {
-        var temp = new Item("списанный предмет", 1.0, 5.0);
-        return new WeakReference<Item>(temp);
-    }
-
-    // Проверка вынесена в отдельный метод: сильная ссылка из out-параметра не должна оставаться в кадре вызывающего.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool IsAlive(WeakReference<Item> watcher) => watcher.TryGetTarget(out _);
 }
