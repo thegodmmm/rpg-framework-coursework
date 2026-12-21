@@ -1,18 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Сборка итогового отчёта по заданию 3: PDF (PyMuPDF, собственная вёрстка)
-и DOCX (python-docx) из общей блочной модели report_part1..report_part4.
+"""Отчёт по лабораторной работе 2 (PDF + DOCX): короткий, по пунктам раздела «Что сдавать».
 
-Запуск:
-    python -X utf8 scripts/build_report.py            # PDF и DOCX
-    python -X utf8 scripts/build_report.py pdf        # только PDF
-    python -X utf8 scripts/build_report.py docx       # только DOCX
+Запуск: python -X utf8 scripts/build_report.py
 """
 from __future__ import annotations
 
 import os
 import re
 import sys
-import time
 from pathlib import Path
 
 import pymupdf
@@ -23,44 +18,183 @@ ROOT = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import report_part1  # noqa: E402
-import report_part2  # noqa: E402
-import report_part3  # noqa: E402
-import report_part4  # noqa: E402
-
-ASSETS = ROOT / "docs" / "report_assets"
-OUT_PDF = ROOT / "docs" / "Отчёт_Задание_3_UML.pdf"
-OUT_DOCX = ROOT / "docs" / "Отчёт_Задание_3_UML.docx"
-
 FONT_DIR = Path(r"C:\Windows\Fonts")
-FONT_FILES = {
-    "r": "times.ttf", "b": "timesbd.ttf", "i": "timesi.ttf", "bi": "timesbi.ttf",
-    "c": "consola.ttf", "cb": "consolab.ttf",
+FONTS = {
+    "r": pymupdf.Font(fontfile=str(FONT_DIR / "times.ttf")),
+    "b": pymupdf.Font(fontfile=str(FONT_DIR / "timesbd.ttf")),
+    "i": pymupdf.Font(fontfile=str(FONT_DIR / "timesi.ttf")),
+    "c": pymupdf.Font(fontfile=str(FONT_DIR / "consola.ttf")),
 }
-FONTS = {k: pymupdf.Font(fontfile=str(FONT_DIR / v)) for k, v in FONT_FILES.items()}
 ASC = {k: f.ascender for k, f in FONTS.items()}
 DESC = {k: f.descender for k, f in FONTS.items()}
 
-# Геометрия A4 и поля (совпадают с полями DOCX-версии)
 PW, PH = 595.28, 841.89
-M_L, M_R, M_T, M_B = 70.9, 42.5, 56.7, 56.7       # 2.5 / 1.5 / 2.0 / 2.0 см
-TEXT_X0, TEXT_Y0 = M_L, M_T
+M_L, M_R, M_T, M_B = 70.9, 42.5, 56.7, 56.7
 CM = 72.0 / 2.54
-
 BODY = 13.0
 LH = 1.36
 IND = 24.0
 TEXT_COLOR = (0.07, 0.07, 0.07)
-FOOTER_COLOR = (0.35, 0.35, 0.35)
-GRID_COLOR = (0.38, 0.38, 0.38)
-HEADER_FILL = (0.862, 0.902, 0.957)
+GRID = (0.38, 0.38, 0.38)
+HEAD_FILL = (0.862, 0.902, 0.957)
+CODE_FILL = (0.953, 0.953, 0.953)
 
-TITLE = "предметная область «Фреймворк для реализации ролевых компьютерных игр»"
-DOC_TITLE = "Задание 3. UML-диаграммы: " + TITLE
+AUTHOR = "Максимов Максим Максимович"
+GROUP = "ПИ-51"
+OUT_PDF = ROOT / "docs" / "Отчёт_ЛР2.pdf"
+OUT_DOCX = ROOT / "docs" / "Отчёт_ЛР2.docx"
+
+OUTPUT_TXT = ROOT / "docs" / "output.txt"
 
 
 # ============================================================================
-#                         Общие функции работы с текстом
+#                         Текст отчёта (блочная модель)
+# ============================================================================
+def read_output() -> list[str]:
+    return OUTPUT_TXT.read_text(encoding="utf-8-sig").replace("\r\n", "\n").rstrip("\n").split("\n")
+
+
+def blocks() -> list[dict]:
+    b: list[dict] = []
+    b += [
+        {"t": "h2", "text": "1. Тема проекта и выбранные классы"},
+        {"t": "p", "text": "Тема курсового проекта — «Фреймворк для реализации ролевых компьютерных игр». "
+                           "Для лабораторной работы выбраны четыре класса: `Property`, `EntityType`, `Item`, "
+                           "`Inventory`."},
+        {"t": "table", "caption": "Таблица 1 — Классы, их ответственность, поля и методы",
+         "cols": ["Класс", "Ответственность одним предложением", "Поля", "Методы"],
+         "widths": [0.14, 0.30, 0.24, 0.32], "align": "llll", "font": 8.4,
+         "rows": [
+             ["Property", "Хранит описание свойства типа сущности с границами допустимых значений.",
+              "m_name, m_unit, m_defaultValue, m_minimum, m_maximum", "GetName, GetUnit, GetDefaultValue, "
+              "GetMinimum, GetMaximum, IsInRange"],
+             ["EntityType", "Описывает тип сущности и владеет его свойствами.",
+              "m_name, m_kind, m_propertyCount, m_properties", "GetName, GetKind, AddProperty, "
+              "GetPropertyCount, FindProperty, MakeDefaultValue"],
+             ["Item", "Описывает предмет мира с весом, прочностью и состоянием «сломан».",
+              "m_name, m_weight, m_strength, m_strengthLimit, m_broken", "GetName, GetWeight, GetStrength, "
+              "GetStrengthLimit, IsBroken, TakeFrom, Wear, Repair, GetStatus"],
+             ["Inventory", "Хранит ссылки на предметы персонажа и следит за вместимостью.",
+              "m_capacity, m_itemCount, m_items", "GetCapacity, GetItemCount, GetTotalWeight, CanPut, Put, "
+              "Take, GetContents"],
+         ]},
+        {"t": "h2", "text": "2. Проверяемые правила предметной области (задание 2)"},
+        {"t": "table", "caption": "Таблица 2 — Правила предметной области и место проверки",
+         "cols": ["Правило задания 2", "Где проверяется"],
+         "widths": [0.55, 0.45], "align": "ll", "font": 9.0,
+         "rows": [
+             ["Правило 2: суммарный вес предметов в инвентаре не больше вместимости.",
+              "Inventory::CanPut, Inventory::Put, Item::TakeFrom"],
+             ["Правило 3: сломанный предмет нельзя использовать (взять).", "Item::TakeFrom"],
+             ["Правило 5: при нулевой прочности предмет переходит в состояние «сломан» (и обратно после ремонта).",
+              "Item::Wear, Item::Repair"],
+             ["Значение свойства находится в диапазоне [минимум, максимум]; максимум не меньше минимума.",
+              "Property (конструктор), Property::IsInRange, EntityType::MakeDefaultValue"],
+             ["Вес предмета не отрицательный; предел прочности больше нуля.", "Item (конструктор)"],
+         ]},
+        {"t": "p", "text": "При нарушении правила метод отказывает в действии (возвращает false и печатает "
+                           "сообщение «[Отказ]»), конструктор исправляет некорректные значения и печатает "
+                           "«[Ошибка]». Исключения по условию работы не используются."},
+        {"t": "h2", "text": "3. Композиция и агрегация"},
+        {"t": "p", "text": "**Композиция — EntityType → Property.** Свойства являются частями типа сущности: "
+                           "объекты Property создаются внутри EntityType (в AddProperty) и удаляются в его "
+                           "деструкторе. Вопрос «если уничтожить целое, должен ли исчезнуть объект?» даёт ответ "
+                           "«да»: тип без свойств не описан, свойство без типа не имеет смысла."},
+        {"t": "p", "text": "**Агрегация — Inventory → Item.** Инвентарь хранит указатели на предметы "
+                           "(Item* m_items[]), которые создаются снаружи и передаются в Put. Инвентарь не "
+                           "создаёт и не удаляет предметы: в деструкторе Inventory предметы не трогаются. Ответ "
+                           "на вопрос — «нет»: предмет существует без инвентаря (лежит в локации, переносится "
+                           "в другой инвентарь)."},
+        {"t": "h2", "text": "4. Фрагменты main.cpp"},
+        {"t": "p", "text": "**Статическая инициализация.**", "ni": True},
+        {"t": "code", "caption": "Листинг 1 — объекты в автоматической памяти", "lines": [
+            "Inventory bag(10.0);          // локальный объект в стеке",
+            "Item sword(\"меч\", 6.0, 5.0);   // локальный объект в стеке",
+            "bag.Put(&sword);",
+        ]},
+        {"t": "p", "text": "Объекты создаются в стеке при входе в блок DemoRules и уничтожаются компилятором при "
+                           "выходе из него в порядке, обратном созданию (сначала Inventory, затем Item).", "ni": True},
+        {"t": "p", "text": "**Динамическая инициализация (new/delete).**", "ni": True},
+        {"t": "code", "caption": "Листинг 2 — объекты в куче", "lines": [
+            "Inventory* bag = new Inventory(10.0);",
+            "Item* sword = new Item(\"меч\", 6.0, 5.0);",
+            "bag->Put(sword);",
+            "bag->Take(sword);",
+            "sword->Wear(2.0);",
+            "delete bag;     bag = nullptr;",
+            "delete sword;   sword = nullptr;",
+        ]},
+        {"t": "p", "text": "Объекты размещаются в куче оператором new и уничтожаются только при вызове delete: "
+                           "инвентарь удаляется первым, предмет продолжает существовать и уничтожается вторым "
+                           "delete.", "ni": True},
+        {"t": "p", "text": "**Работа по ссылке и по указателю.**", "ni": True},
+        {"t": "code", "caption": "Листинг 3 — два способа обратиться к одному объекту", "lines": [
+            "Item sword(\"меч\", 6.0, 5.0);",
+            "Item& ref = sword;   // ссылка: другое имя того же объекта",
+            "Item* ptr = &sword;  // указатель: хранит адрес объекта",
+            "ref.Wear(1.0);       // обращение через ссылку — как к обычному объекту",
+            "ptr->Wear(1.0);      // обращение через указатель — через стрелку",
+        ]},
+        {"t": "p", "text": "Объект создаётся в стеке, ссылка и указатель копии не делают; уничтожает объект "
+                           "компилятор при выходе из функции.", "ni": True},
+        {"t": "p", "text": "**Динамический массив объектов (new Item[n]).**", "ni": True},
+        {"t": "code", "caption": "Листинг 4 — один блок памяти, объекты подряд", "lines": [
+            "Item* row = new Item[3];   // нужен конструктор по умолчанию",
+            "row[0].Wear(1.0);",
+            "row[1].Wear(2.0);",
+            "row[2].Wear(3.0);",
+            "delete[] row;   row = nullptr;",
+        ]},
+        {"t": "p", "text": "Все три объекта создаются в одном блоке памяти конструктором по умолчанию и "
+                           "уничтожаются компилятором при delete[] (в обратном порядке).", "ni": True},
+        {"t": "p", "text": "**Массив динамических объектов (new Item*[n]).**", "ni": True},
+        {"t": "code", "caption": "Листинг 5 — массив указателей, объекты созданы по отдельности", "lines": [
+            "Item** shelf = new Item*[3];",
+            "shelf[0] = new Item(\"меч\", 6.0, 5.0);",
+            "shelf[1] = new Item(\"щит\", 5.0, 8.0);",
+            "shelf[2] = new Item(\"сундук\", 8.0, 10.0);",
+            "for (int i = 0; i < 3; ++i)",
+            "{",
+            "    delete shelf[i];   // сначала объекты",
+            "    shelf[i] = nullptr;",
+            "}",
+            "delete[] shelf;   shelf = nullptr;   // потом сам массив",
+        ]},
+        {"t": "p", "text": "Объекты создаются в куче по отдельности и удаляются циклом (delete для каждого), "
+                           "затем удаляется сам массив указателей (delete[]).", "ni": True},
+        {"t": "h2", "text": "5. Вывод программы и порядок сообщений"},
+        {"t": "p", "text": "Программа собрана g++ 16.2 (C++17, -Wall -Wextra -Wpedantic), вывод приведён полностью."},
+        {"t": "code", "caption": "Листинг 6 — вывод программы", "lines": read_output()},
+        {"t": "h2", "text": "6. Пояснение порядка конструкторов и деструкторов"},
+        {"t": "table", "caption": "Таблица 3 — Порядок создания и уничтожения объектов",
+         "cols": ["Раздел вывода", "Что происходит"],
+         "widths": [0.30, 0.70], "align": "ll", "font": 8.6,
+         "rows": [
+             ["Композиция", "EntityType «Персонаж» создан, затем в AddProperty созданы Property «здоровье» и "
+              "«сила». При выходе из блока {} вызван ~EntityType: он удаляет свойства (сначала «здоровье», затем "
+              "«сила», в порядке создания) и только после этого завершается сам. Части не переживают целое."],
+             ["Агрегация", "Item «меч» создан до блока, Inventory — внутри блока. При выходе из блока вызван "
+              "~Inventory, но ~Item не появился: инвентарь не владеет предметом. Предмет жив и после блока "
+              "(Wear изменил прочность 5 -> 3), ~Item вызван позже — при выходе из функции."],
+             ["Проверка правил", "Сначала корректное действие (меч весом 10.0 помещается, суммарный вес 10.0), "
+              "затем отказы: щит 5.0 не помещается (10.0 + 5.0 > 10.0, правило 2), сломанный меч нельзя взять "
+              "(правило 3). После ремонта меч снова берётся. В конце функции деструкторы вызываются в порядке, "
+              "обратном созданию: сначала ~Item «щит», затем ~Item «меч», затем ~Inventory."],
+             ["Динамическая инициализация", "new Inventory и new Item создают объекты в куче. delete bag вызывает "
+              "~Inventory (предмет не удаляется), delete sword — ~Item. Каждому new соответствует один delete."],
+             ["Ссылка и указатель", "Один объект Item; ref.Wear и ptr->Wear меняют одну и ту же прочность "
+              "(5 -> 4 -> 3). Один ~Item при выходе из функции."],
+             ["new Item[n]", "Три конструктора Item() подряд (объекты лежат в одном блоке), затем три деструктора "
+              "при delete[] (порядок, обратный созданию)."],
+             ["new Item*[n]", "Три конструктора с параметрами (меч, щит, сундук), затем три delete в цикле "
+              "(~Item меч, ~Item щит, ~Item сундук) и delete[] массива указателей."],
+         ]},
+    ]
+    return b
+
+
+# ============================================================================
+#                           PDF-рендер
 # ============================================================================
 _MEAS: dict[tuple, float] = {}
 
@@ -75,45 +209,39 @@ def measure(text: str, key: str, size: float) -> float:
 
 
 def split_bold(text: str) -> list[tuple[str, bool]]:
-    """Разбивает строку по маркерам **жирный** → [(кусок, жирный), ...]."""
     parts = text.split("**")
     if len(parts) % 2 == 0:
-        raise ValueError(f"Непарный маркер ** в тексте: {text[:90]!r}")
+        raise ValueError(f"Непарный маркер **: {text[:80]!r}")
     return [(p, bool(i % 2)) for i, p in enumerate(parts) if p]
 
 
 def rich(text: str, key: str = "r", size: float = BODY) -> list[tuple[str, str, float]]:
-    runs = []
+    out = []
     for part, bold in split_bold(text):
         k = key
         if bold:
             k = {"r": "b", "i": "bi", "b": "b"}.get(key, key)
-        runs.append((part, k, size))
-    return runs
+        out.append((part, k, size))
+    return out
 
 
-def build_atoms(runs: list[tuple[str, str, float]]) -> list[dict]:
-    """Собирает «атомы» — неразрывные куски текста (слова со знаками препинания
-    и сменами начертания без пробела), для каждого хранит ширину и признак
-    пробела перед ним."""
-    atoms: list[dict] = []
-    pending_space = False
-    space_key, space_size = "r", BODY
+def build_atoms(runs):
+    atoms = []
+    pending = False
+    sk, ss = "r", BODY
     for text, key, size in runs:
         for part in re.split(r"(\s+)", text):
             if not part:
                 continue
             if part.isspace():
-                pending_space = True
-                space_key, space_size = key, size
+                pending = True
+                sk, ss = key, size
                 continue
-            if atoms and not pending_space:
+            if atoms and not pending:
                 atoms[-1]["frags"].append((part, key, size))
             else:
-                atoms.append({"frags": [(part, key, size)],
-                              "space": pending_space and bool(atoms),
-                              "sk": space_key, "ss": space_size})
-            pending_space = False
+                atoms.append({"frags": [(part, key, size)], "space": pending and bool(atoms), "sk": sk, "ss": ss})
+            pending = False
     for a in atoms:
         a["w"] = sum(measure(t, k, s) for t, k, s in a["frags"])
         a["size"] = max(s for _, _, s in a["frags"])
@@ -121,64 +249,51 @@ def build_atoms(runs: list[tuple[str, str, float]]) -> list[dict]:
     return atoms
 
 
-def split_long_atom(atom: dict, max_w: float) -> list[dict]:
-    """Принудительно делит слишком длинный атом по символам."""
-    chars: list[tuple[str, str, float]] = []
+def split_long(atom, max_w):
+    chunks, cur, cur_w = [], [], 0.0
     for t, k, s in atom["frags"]:
         for ch in t:
-            chars.append((ch, k, s))
-    chunks: list[dict] = []
-    cur: list[tuple[str, str, float]] = []
-    cur_w = 0.0
-    for ch, k, s in chars:
-        cw = measure(ch, k, s)
-        if cur and cur_w + cw > max_w + 0.01:
-            chunks.append(_atom_from_chars(cur))
-            cur, cur_w = [], 0.0
-        cur.append((ch, k, s))
-        cur_w += cw
+            cw = measure(ch, k, s)
+            if cur and cur_w + cw > max_w + 0.01:
+                chunks.append(_atom(cur))
+                cur, cur_w = [], 0.0
+            cur.append((ch, k, s))
+            cur_w += cw
     if cur:
-        chunks.append(_atom_from_chars(cur))
+        chunks.append(_atom(cur))
     return chunks
 
 
-def _atom_from_chars(chars: list[tuple[str, str, float]]) -> dict:
-    frags: list[tuple[str, str, float]] = []
+def _atom(chars):
+    frags = []
     for ch, k, s in chars:
         if frags and frags[-1][1] == k and frags[-1][2] == s:
             frags[-1] = (frags[-1][0] + ch, k, s)
         else:
             frags.append((ch, k, s))
-    a = {"frags": frags, "space": False, "sk": "r", "ss": BODY}
-    a["w"] = sum(measure(t, k, s) for t, k, s in frags)
-    a["size"] = max(s for _, _, s in frags)
-    a["sp"] = 0.0
-    return a
+    return {"frags": frags, "space": False, "sk": "r", "ss": BODY,
+            "w": sum(measure(t, k, s) for t, k, s in frags),
+            "size": max(s for _, _, s in frags), "sp": 0.0}
 
 
-def wrap_atoms(atoms: list[dict], first_width: float, rest_width: float) -> list[dict]:
-    """Переносит атомы по строкам. Возвращает список строк:
-    {"items": [(atom, пробел_перед), ...], "w": естественная ширина, "size": кегль}."""
-    lines: list[dict] = []
-    cur: list[tuple[dict, float]] = []
-    cur_w = 0.0
+def wrap(atoms, first_w, rest_w):
+    lines, cur, cur_w = [], [], 0.0
 
     def close():
         nonlocal cur, cur_w
         if cur:
-            lines.append({"items": cur, "w": cur_w,
-                          "size": max(a["size"] for a, _ in cur)})
+            lines.append({"items": cur, "w": cur_w, "size": max(a["size"] for a, _ in cur)})
             cur, cur_w = [], 0.0
 
     for atom in atoms:
-        limit = first_width if not lines else rest_width
+        limit = first_w if not lines else rest_w
         sp = atom["sp"] if cur else 0.0
         if cur and cur_w + sp + atom["w"] > limit + 0.05:
             close()
-            limit = first_width if not lines else rest_width
+            limit = first_w if not lines else rest_w
             sp = 0.0
         if not cur and atom["w"] > limit + 0.05:
-            chunks = split_long_atom(atom, max(limit, 4.0))
+            chunks = split_long(atom, max(limit, 4.0))
             for j, ch in enumerate(chunks):
                 if j > 0:
                     close()
@@ -192,8 +307,7 @@ def wrap_atoms(atoms: list[dict], first_width: float, rest_width: float) -> list
     return lines
 
 
-def draw_atoms(tw, items, x: float, y: float, line_h: float, gap_extra: float = 0.0):
-    """Рисует строку из атомов в TextWriter tw. Возвращает x конца строки."""
+def draw_items(tw, items, x, y, line_h, gap_extra=0.0):
     size_max = max(a["size"] for a, _ in items)
     span = ASC["r"] - DESC["r"]
     base = y + (line_h - span * size_max) / 2.0 + ASC["r"] * size_max
@@ -206,322 +320,214 @@ def draw_atoms(tw, items, x: float, y: float, line_h: float, gap_extra: float = 
     return pen
 
 
-# ============================================================================
-#                           PDF-рендерер
-# ============================================================================
-class PdfBuilder:
-    def __init__(self, doc: pymupdf.Document):
-        self.doc = doc
+class Pdf:
+    def __init__(self):
+        self.doc = pymupdf.open()
         self.page = None
         self.tw = None
-        self.kind = "portrait"
-        self.page_no = 0
+        self.no = 0
         self.x0 = self.x1 = self.y0 = self.y1 = 0.0
         self.y = 0.0
-        self.toc: list[list] = []          # [level, text, page_no]
-        self._need_flow_break = False
-        self.toc_page_index = 1            # страница 2 (индекс 1) — содержание
+        self.toc = []
+        self.flow_break = False
 
-    # -------- инфраструктура страниц --------
     def flush(self):
         if self.tw is not None:
             self.tw.write_text(self.page, color=TEXT_COLOR)
             self.tw = None
 
-    def new_page(self, kind: str = "portrait", footer: bool = True):
+    def new_page(self, footer=True):
         self.flush()
-        w, h = (PW, PH) if kind == "portrait" else (PH, PW)
-        page = self.doc.new_page(width=w, height=h)
+        page = self.doc.new_page(width=PW, height=PH)
         self.page = page
-        self.kind = kind
-        self.page_no = self.doc.page_count
-        self.x0, self.x1 = M_L, w - M_R
-        self.y0, self.y1 = M_T, h - M_B
+        self.no = self.doc.page_count
+        self.x0, self.x1 = M_L, PW - M_R
+        self.y0, self.y1 = M_T, PH - M_B
         self.y = self.y0
         self.tw = pymupdf.TextWriter(page.rect)
         if footer:
-            self._draw_footer(page, w, h, self.page_no)
-
-    @staticmethod
-    def _draw_footer(page, w, h, page_no):
-        label = f"— {page_no} —"
-        fw = pymupdf.TextWriter(page.rect)
-        lw = measure(label, "r", 10.5)
-        fw.append(((w - lw) / 2.0, h - 29.0), label, font=FONTS["r"], fontsize=10.5)
-        fw.write_text(page, color=FOOTER_COLOR)
+            fw = pymupdf.TextWriter(page.rect)
+            label = f"— {self.no} —"
+            fw.append(((PW - measure(label, "r", 10.5)) / 2.0, PH - 29.0), label, font=FONTS["r"], fontsize=10.5)
+            fw.write_text(page, color=(0.35, 0.35, 0.35))
 
     def ensure_flow(self):
-        if self._need_flow_break:
-            self.new_page("portrait")
-            self._need_flow_break = False
+        if self.flow_break:
+            self.new_page()
+            self.flow_break = False
 
     @property
-    def text_w(self) -> float:
+    def text_w(self):
         return self.x1 - self.x0
 
-    @property
-    def text_h(self) -> float:
-        return self.y1 - self.y0
-
-    # -------- титульный лист --------
-    def title_page(self):
+    def title(self):
         page = self.doc.new_page(width=PW, height=PH)
         tw = pymupdf.TextWriter(page.rect)
         cx = PW / 2.0
 
-        def cline(text, key, size, y, color=None):
+        def cl(text, key, size, y, color=TEXT_COLOR):
             w = measure(text, key, size)
             tw.append((cx - w / 2.0, y), text, font=FONTS[key], fontsize=size)
 
         y = 150.0
-        cline("ЗАДАНИЕ 3", "b", 13.0, y)
+        cl("ЛАБОРАТОРНАЯ РАБОТА 2", "b", 13.0, y)
         y += 14.0
         page.draw_line((cx - 130, y), (cx + 130, y), color=(0.25, 0.25, 0.25), width=0.8)
         y += 78.0
-        cline("UML-диаграммы", "b", 26.0, y)
+        cl("Классы, агрегация", "b", 26.0, y)
         y += 36.0
-        cline("предметной области", "r", 17.0, y)
-        y += 32.0
-        cline("«Фреймворк для реализации", "b", 18.0, y)
+        cl("и композиция", "b", 26.0, y)
+        y += 44.0
+        cl("предметная область", "r", 17.0, y)
+        y += 30.0
+        cl("«Фреймворк для реализации", "b", 18.0, y)
         y += 26.0
-        cline("ролевых компьютерных игр»", "b", 18.0, y)
+        cl("ролевых компьютерных игр»", "b", 18.0, y)
         y += 64.0
         page.draw_line((cx - 90, y), (cx + 90, y), color=(0.45, 0.45, 0.45), width=0.5)
         y += 38.0
-        cline("Диаграмма вариантов использования", "r", 13.5, y)
-        y += 21.0
-        cline("Текстовые спецификации вариантов использования", "r", 13.5, y)
-        y += 21.0
-        cline("Диаграмма классов", "r", 13.5, y)
-        y += 21.0
-        cline("Таблица трассировки классов", "r", 13.5, y)
-        y += 21.0
-        cline("Проверка сценария вызовами методов", "r", 13.5, y)
-        y += 46.0
-        cline("Отчёт по заданию 3", "i", 13.0, y)
-        y += 70.0
-        cline("Выполнил: Максимов Максим Максимович", "r", 13.5, y)
+        for s in ("Классы: Property, EntityType, Item, Inventory", "Демонстрационная программа на C++",
+                  "Отчёт по лабораторной работе"):
+            cl(s, "r", 13.5, y)
+            y += 22.0
+        y += 34.0
+        cl(f"Выполнил: {AUTHOR}", "r", 13.5, y)
         y += 22.0
-        cline("Группа ПИ-51", "r", 13.5, y)
-
-        cline("2026", "r", 13.0, PH - 86.0)
+        cl(f"Группа {GROUP}", "r", 13.5, y)
+        cl("2026", "r", 13.0, PH - 86.0)
         tw.write_text(page, color=TEXT_COLOR)
 
-    # -------- заголовки --------
-    def add_h1(self, text: str, _id: str | None = None):
-        self.new_page("portrait")
-        self._need_flow_break = False
-        self.add_heading(text, 16.0, "b", "center", 0.0, 15.0, level=1)
-
-    def add_heading(self, text: str, size: float, key: str, align: str,
-                    before: float, after: float, level: int | None = None):
+    def heading(self, text, size, before, after, level, align="left"):
         self.ensure_flow()
-        atoms = build_atoms([(text, key, size)])
-        width = self.text_w
-        lines = wrap_atoms(atoms, width, width)
+        lines = wrap(build_atoms([(text, "b", size)]), self.text_w, self.text_w)
         lh = size * 1.24
-        total = len(lines) * lh
         before_eff = before if self.y > self.y0 + 0.5 else 0.0
-        keep = 0.0
-        if level in (2, 3):
-            keep = 2.0 * BODY * LH
-        if self.y + before_eff + total + keep > self.y1 + 0.05:
-            self.new_page("portrait")
+        keep = 2.0 * BODY * LH if level == 2 else 0.0
+        if self.y + before_eff + len(lines) * lh + keep > self.y1 + 0.05:
+            self.new_page()
             before_eff = 0.0
         y = self.y + before_eff
         for line in lines:
-            if align == "center":
-                x = self.x0 + (width - line["w"]) / 2.0
-            elif align == "right":
-                x = self.x1 - line["w"]
-            else:
-                x = self.x0
-            draw_atoms(self.tw, line["items"], x, y, lh)
+            x = self.x0 + ((self.text_w - line["w"]) / 2.0 if align == "center" else 0.0)
+            draw_items(self.tw, line["items"], x, y, lh)
             y += lh
         self.y = y + after
-        if level in (1, 2):
-            self.toc.append([level, text, self.page_no])
+        self.toc.append([level, text, self.no])
 
-    # -------- абзацы --------
-    def add_par(self, runs, *, left: float = 0.0, first: float = 0.0,
-                align: str = "justify", before: float = 0.0, after: float = 4.0,
-                lh: float = LH):
+    def par(self, text, first=IND, after=5.0, left=0.0):
         self.ensure_flow()
-        atoms = build_atoms(runs)
+        atoms = build_atoms(rich(text))
         if not atoms:
             return
-        left_x = self.x0 + left
         width = self.text_w - left
         first_w = width - first
-        lines = wrap_atoms(atoms, first_w, width)
-        if not lines:
-            return
-        heights = [line["size"] * lh for line in lines]
-        before_eff = before if self.y > self.y0 + 0.5 else 0.0
-        y = self.y + before_eff
+        lines = wrap(atoms, first_w, width)
+        heights = [ln["size"] * LH for ln in lines]
+        y = self.y
         if y + heights[0] > self.y1 + 0.05:
-            self.new_page("portrait")
+            self.new_page()
             y = self.y0
         elif len(lines) > 1 and y + heights[0] + heights[1] > self.y1 + 0.05:
-            self.new_page("portrait")
+            self.new_page()
             y = self.y0
         n = len(lines)
-        for i, line in enumerate(lines):
+        for i, ln in enumerate(lines):
             h = heights[i]
             if y + h > self.y1 + 0.05:
-                self.new_page("portrait")
+                self.new_page()
                 y = self.y0
             w_line = first_w if i == 0 else width
-            x_line = left_x + (first if i == 0 else 0.0)
-            is_last = (i == n - 1)
-            gap_extra = 0.0
-            if align == "justify" and not is_last:
-                extra = w_line - line["w"]
-                gaps = len(line["items"]) - 1
-                if gaps > 0 and 0.0 < extra <= 14.0 * gaps:
-                    gap_extra = extra / gaps
-            if align == "center":
-                x_draw = x_line + (w_line - line["w"]) / 2.0
-            elif align == "right":
-                x_draw = x_line + (w_line - line["w"])
-            else:
-                x_draw = x_line
-            draw_atoms(self.tw, line["items"], x_draw, y, h, gap_extra)
+            x_line = self.x0 + left + (first if i == 0 else 0.0)
+            extra = 0.0
+            if i != n - 1:
+                e = w_line - ln["w"]
+                gaps = len(ln["items"]) - 1
+                if gaps > 0 and 0.0 < e <= 14.0 * gaps:
+                    extra = e / gaps
+            draw_items(self.tw, ln["items"], x_line, y, h, extra)
             y += h
         self.y = y + after
 
-    # -------- таблицы --------
-    @staticmethod
-    def _layout_table(blk: dict, total_w: float) -> dict:
-        cols = blk["cols"]
+    def table(self, blk):
+        self.ensure_flow()
+        cols, rows = blk["cols"], blk["rows"]
         n = len(cols)
         fr = [float(f) for f in blk["widths"]]
         s = sum(fr)
-        fr = [f / s for f in fr]
-        col_w = [total_w * f for f in fr]
-        col_w[-1] = total_w - sum(col_w[:-1])
+        col_w = [self.text_w * f / s for f in fr]
+        col_w[-1] = self.text_w - sum(col_w[:-1])
         fs = float(blk.get("font", 9.0))
         lh = fs * 1.24
-        pad_x, pad_y = 3.2, 2.4
-        align = blk.get("align") or ("c" + "l" * (n - 1))
+        px, py = 3.2, 2.4
+        align = blk.get("align", "l" * n)
+        cap_lines = wrap(build_atoms(rich(blk["caption"], "r", 11.5)), self.text_w, self.text_w)
+        cap_lh = 11.5 * 1.26
 
-        def layout_row(cells, header: bool):
-            out = []
-            max_lines = 1
+        def lay(cells, header):
+            out, max_lines = [], 1
             for ci, raw in enumerate(cells):
-                txt = raw.replace("\n", " ")
                 key = "b" if header else "r"
-                runs = rich(txt, key=key, size=fs)
-                atoms = build_atoms(runs)
-                cw = col_w[ci] - 2 * pad_x
-                lines = wrap_atoms(atoms, cw, cw) if atoms else []
-                if header and align[ci] == "c":
-                    lines2 = []
-                    for ln in lines:
-                        lines2.append(ln)
-                    lines = lines2
+                atoms = build_atoms(rich(str(raw).replace("\n", " "), key, fs))
+                cw = col_w[ci] - 2 * px
+                lines = wrap(atoms, cw, cw) if atoms else []
                 out.append({"lines": lines, "cw": col_w[ci]})
                 max_lines = max(max_lines, len(lines) or 1)
-            # одинаковая высота строки: по максимуму строк во всех ячейках
-            h = max_lines * lh + 2 * pad_y
-            return {"cells": out, "h": h, "lines": max_lines}
+            return {"cells": out, "h": max_lines * lh + 2 * py}
 
-        header = layout_row(cols, True)
-        rows = [layout_row(r, False) for r in blk["rows"]]
-        cap_runs = rich(blk["caption"], "r", 11.5)
-        cap_atoms = build_atoms(cap_runs)
-        cap_lines = wrap_atoms(cap_atoms, total_w, total_w)
-        return {"col_w": col_w, "fs": fs, "lh": lh, "pad_x": pad_x, "pad_y": pad_y,
-                "align": align, "header": header, "rows": rows,
-                "cap_lines": cap_lines, "cap_lh": 11.5 * 1.26}
+        header = lay(cols, True)
+        body = [lay(r, False) for r in rows]
 
-    def _draw_table_row(self, row: dict, y: float, lay: dict, is_header: bool):
-        col_w = lay["col_w"]
-        fs, lh, pad_x = lay["fs"], lay["lh"], lay["pad_x"]
-        x = self.x0
-        for ci in range(len(col_w)):
-            cw = col_w[ci]
-            rect = pymupdf.Rect(x, y, x + cw, y + row["h"])
-            if is_header:
-                self.page.draw_rect(rect, color=None, fill=HEADER_FILL, width=0)
-            x += cw
-        x = self.x0
-        for ci, cell in enumerate(row["cells"]):
-            cw = col_w[ci]
-            rect = pymupdf.Rect(x, y, x + cw, y + row["h"])
-            self.page.draw_rect(rect, color=GRID_COLOR, fill=None, width=0.5)
-            a = "c" if is_header else lay["align"][ci]
-            ly = y + lay["pad_y"]
-            for line in cell["lines"]:
-                if a == "c":
-                    lx = x + (cw - line["w"]) / 2.0
-                elif a == "r":
-                    lx = x + cw - pad_x - line["w"]
-                else:
-                    lx = x + pad_x
-                draw_atoms(self.tw, line["items"], lx, ly, lh)
-                ly += lh
-            x += cw
+        def draw_row(row, y, is_header):
+            x = self.x0
+            for ci in range(n):
+                rect = pymupdf.Rect(x, y, x + col_w[ci], y + row["h"])
+                if is_header:
+                    self.page.draw_rect(rect, color=None, fill=HEAD_FILL, width=0)
+                self.page.draw_rect(rect, color=GRID, fill=None, width=0.5)
+                a = "c" if is_header else align[ci]
+                ly = y + py
+                for ln in row["cells"][ci]["lines"]:
+                    if a == "c":
+                        lx = x + (col_w[ci] - ln["w"]) / 2.0
+                    elif a == "r":
+                        lx = x + col_w[ci] - px - ln["w"]
+                    else:
+                        lx = x + px
+                    draw_items(self.tw, ln["items"], lx, ly, lh)
+                    ly += lh
+                x += col_w[ci]
 
-    def add_table(self, blk: dict):
-        self.ensure_flow()
-        if self.kind != "portrait":
-            raise RuntimeError("Таблицы рассчитаны только на портретную вёрстку")
-        lay = self._layout_table(blk, self.text_w)
-        header, rows = lay["header"], lay["rows"]
-        cap_lh = lay["cap_lh"]
-        cap_h = len(lay["cap_lines"]) * cap_lh
-        header_h = header["h"]
-        body_h = sum(r["h"] for r in rows)
-        before_eff = 7.0 if self.y > self.y0 + 0.5 else 0.0
-        fits_all = cap_h + 3.0 + header_h + body_h <= self.text_h - 4.0
-        if fits_all:
-            need = cap_h + 3.0 + header_h + body_h
-        else:
-            need = cap_h + 3.0 + header_h + (rows[0]["h"] if rows else 0.0)
-        if self.y + before_eff + need > self.y1 + 0.05:
-            self.new_page("portrait")
-            before_eff = 0.0
-        y = self.y + before_eff
-        for line in lay["cap_lines"]:
-            draw_atoms(self.tw, line["items"], self.x0, y, cap_lh)
+        before = 7.0 if self.y > self.y0 + 0.5 else 0.0
+        need = len(cap_lines) * cap_lh + 3.0 + header["h"] + (body[0]["h"] if body else 0.0)
+        if self.y + before + need > self.y1 + 0.05:
+            self.new_page()
+            before = 0.0
+        y = self.y + before
+        for ln in cap_lines:
+            draw_items(self.tw, ln["items"], self.x0, y, cap_lh)
             y += cap_lh
         y += 3.0
-        self._draw_table_row(header, y, lay, True)
-        y += header_h
-        m = re.match(r"\s*Таблица\s+(\d+)", blk["caption"])
-        tno = m.group(1) if m else None
-        for row in rows:
+        draw_row(header, y, True)
+        y += header["h"]
+        for row in body:
             if y + row["h"] > self.y1 + 0.05:
-                self.new_page("portrait")
+                self.new_page()
                 y = self.y0
-                if tno:
-                    cont = f"Продолжение таблицы {tno}"
-                    clh = 11.0 * 1.25
-                    cont_atoms = build_atoms([(cont, "b", 11.0)])
-                    cont_lines = wrap_atoms(cont_atoms, self.text_w, self.text_w)
-                    for cl in cont_lines:
-                        draw_atoms(self.tw, cl["items"], self.x0, y, clh)
-                        y += clh
-                    y += 3.0
-                self._draw_table_row(header, y, lay, True)
-                y += header_h
-            self._draw_table_row(row, y, lay, False)
+                draw_row(header, y, True)
+                y += header["h"]
+            draw_row(row, y, False)
             y += row["h"]
         self.y = y + 7.0
 
-    # -------- листинги (код) --------
-    def add_code(self, blk: dict):
+    def code(self, blk):
         self.ensure_flow()
-        cap = blk.get("caption")
-        src = blk["lines"]
         cs = 7.9
         clh = cs * 1.28
-        pad_x, pad_y = 5.0, 4.5
-        max_w = self.text_w - 2 * pad_x
-        disp: list[str] = []
-        for ln in src:
-            ln = ln.rstrip()
+        px, py = 5.0, 4.5
+        max_w = self.text_w - 2 * px
+        disp = []
+        for raw in blk["lines"]:
+            ln = raw.rstrip()
             if measure(ln, "c", cs) <= max_w:
                 disp.append(ln)
                 continue
@@ -542,248 +548,121 @@ class PdfBuilder:
                     cur = cur[k:]
             if cur:
                 disp.append(cur)
+        cap = blk.get("caption")
         cap_lh = 11.5 * 1.26
-        cap_lines = []
-        if cap:
-            cap_lines = wrap_atoms(build_atoms(rich(cap, "r", 11.5)), self.text_w, self.text_w)
-        cap_h = len(cap_lines) * cap_lh + (3.0 if cap_lines else 0.0)
-        before_eff = 7.0 if self.y > self.y0 + 0.5 else 0.0
+        cap_lines = wrap(build_atoms(rich(cap, "r", 11.5)), self.text_w, self.text_w) if cap else []
+        before = 7.0 if self.y > self.y0 + 0.5 else 0.0
         first_n = min(len(disp), 3)
-        if self.y + before_eff + cap_h + first_n * clh + 2 * pad_y > self.y1 + 0.05:
-            self.new_page("portrait")
-            before_eff = 0.0
-        y = self.y + before_eff
-        for line in cap_lines:
-            draw_atoms(self.tw, line["items"], self.x0, y, cap_lh)
+        if self.y + before + len(cap_lines) * cap_lh + (3.0 if cap_lines else 0.0) + first_n * clh + 2 * py > self.y1 + 0.05:
+            self.new_page()
+            before = 0.0
+        y = self.y + before
+        for ln in cap_lines:
+            draw_items(self.tw, ln["items"], self.x0, y, cap_lh)
             y += cap_lh
-        y += 3.0 if cap_lines else 0.0
-        idx = 0
-        n_all = len(disp)
-        first_chunk = True
-        while idx < n_all:
-            avail = self.y1 - y
-            n_fit = int((avail - 2 * pad_y) // clh)
+        if cap_lines:
+            y += 3.0
+        idx, total = 0, len(disp)
+        while idx < total:
+            n_fit = int((self.y1 - y - 2 * py) // clh)
             if n_fit < 1:
-                self.new_page("portrait")
+                self.new_page()
                 y = self.y0
                 continue
-            n = min(n_fit, n_all - idx)
-            box_h = n * clh + 2 * pad_y
-            rect = pymupdf.Rect(self.x0, y, self.x1, y + box_h)
-            self.page.draw_rect(rect, color=(0.70, 0.70, 0.70), fill=(0.953, 0.953, 0.953), width=0.5)
-            base_off = pad_y + (clh - (ASC["c"] - DESC["c"]) * cs) / 2.0 + ASC["c"] * cs
+            n = min(n_fit, total - idx)
+            box_h = n * clh + 2 * py
+            self.page.draw_rect(pymupdf.Rect(self.x0, y, self.x1, y + box_h), color=(0.70, 0.70, 0.70),
+                                fill=CODE_FILL, width=0.5)
+            base_off = py + (clh - (ASC["c"] - DESC["c"]) * cs) / 2.0 + ASC["c"] * cs
             for j in range(n):
-                self.tw.append((self.x0 + pad_x, y + base_off + j * clh),
-                               disp[idx + j], font=FONTS["c"], fontsize=cs)
+                self.tw.append((self.x0 + px, y + base_off + j * clh), disp[idx + j], font=FONTS["c"], fontsize=cs)
             y += box_h
             idx += n
-            first_chunk = False
-            if idx < n_all:
-                self.new_page("portrait")
+            if idx < total:
+                self.new_page()
                 y = self.y0
         self.y = y + 8.0
 
-    # -------- рисунки --------
-    def _caption_lines(self, caption: str, width: float):
-        return wrap_atoms(build_atoms(rich(caption, "r", 11.5)), width, width)
-
-    def add_image(self, key: str, caption: str, width_cm: float, landscape: bool):
-        path = ASSETS / f"{key}.png"
-        if not path.exists():
-            raise FileNotFoundError(path)
-        with Image.open(path) as im:
-            iw, ih = im.size
-        ratio = ih / iw
-        self.new_page("landscape" if landscape else "portrait")
-        self._need_flow_break = True
-        avail_w, avail_h = self.text_w, self.text_h
-        cap_lh = 11.5 * 1.32
-        cap_lines = self._caption_lines(caption, avail_w)
-        cap_h = len(cap_lines) * cap_lh
-        gap = 9.0
-        w = avail_w if width_cm <= 0 else min(width_cm * CM, avail_w)
-        h = w * ratio
-        max_h = avail_h - cap_h - gap
-        if h > max_h:
-            k = max_h / h
-            w *= k
-            h *= k
-        total = h + gap + cap_h
-        y = self.y0 + max(0.0, (avail_h - total) / 2.0)
-        x = self.x0 + (avail_w - w) / 2.0
-        self.page.insert_image(pymupdf.Rect(x, y, x + w, y + h), filename=str(path))
-        y += h + gap
-        for line in cap_lines:
-            draw_atoms(self.tw, line["items"], self.x0 + (avail_w - line["w"]) / 2.0, y, cap_lh)
-            y += cap_lh
-
-    def add_figpage(self, items: list[dict], landscape: bool):
-        self.new_page("landscape" if landscape else "portrait")
-        self._need_flow_break = True
-        avail_w, avail_h = self.text_w, self.text_h
-        cap_lh = 11.5 * 1.32
-        data = []
-        for it in items:
-            path = ASSETS / f"{it['key']}.png"
-            if not path.exists():
-                raise FileNotFoundError(path)
-            with Image.open(path) as im:
-                iw, ih = im.size
-            ratio = ih / iw
-            w = avail_w if it["width_cm"] <= 0 else min(it["width_cm"] * CM, avail_w)
-            cap_lines = self._caption_lines(it["caption"], avail_w)
-            data.append({"path": path, "w": w, "ratio": ratio, "cap": cap_lines})
-        fixed = sum(len(d["cap"]) * cap_lh for d in data) + 6.0 * len(data) + 14.0 * (len(data) - 1)
-        sum_h = sum(d["w"] * d["ratio"] for d in data)
-        k = 1.0
-        if sum_h + fixed > avail_h:
-            k = max(0.2, (avail_h - fixed) / sum_h)
-        total = sum_h * k + fixed
-        y = self.y0 + max(0.0, (avail_h - total) / 2.0)
-        for idx, d in enumerate(data):
-            w = d["w"] * k
-            h = w * d["ratio"]
-            x = self.x0 + (avail_w - w) / 2.0
-            self.page.insert_image(pymupdf.Rect(x, y, x + w, y + h), filename=str(d["path"]))
-            y += h + 6.0
-            for line in d["cap"]:
-                draw_atoms(self.tw, line["items"], self.x0 + (avail_w - line["w"]) / 2.0, y, cap_lh)
-                y += cap_lh
-            if idx < len(data) - 1:
-                y += 14.0
-
-    # -------- диспетчер блоков --------
-    def add_block(self, blk: dict):
+    def add(self, blk):
         t = blk["t"]
-        if t == "h1":
-            self.add_h1(blk["text"], blk.get("id"))
-        elif t == "h2":
-            self.add_heading(blk["text"], 14.0, "b", "left", 15.0, 7.0, level=2)
-        elif t == "h3":
-            self.add_heading(blk["text"], 12.5, "b", "left", 11.0, 3.0, level=3)
+        if t == "h2":
+            self.heading(blk["text"], 13.5, 14.0, 6.0, 1)
         elif t == "p":
-            self.add_par(rich(blk["text"]), first=0.0 if blk.get("ni") else IND, after=5.0)
-        elif t == "field":
-            runs = [(blk["label"] + " ", "b", BODY)] + rich(blk["text"])
-            self.add_par(runs, first=0.0, after=3.0)
-        elif t == "sub":
-            self.add_par(rich(blk["text"]), left=24.0, first=0.0, after=2.5)
-        elif t == "ext":
-            runs = [(blk["num"] + " ", "b", BODY)] + rich(blk["text"])
-            self.add_par(runs, left=24.0, first=0.0, before=4.0, after=2.5)
-        elif t == "ul":
-            for item in blk["items"]:
-                self._add_list_item(item, bullet=True)
-        elif t == "ol":
-            for i, item in enumerate(blk["items"], start=1):
-                self._add_list_item(item, num=f"{i}.")
+            self.par(blk["text"], first=0.0 if blk.get("ni") else IND)
         elif t == "table":
-            self.add_table(blk)
+            self.table(blk)
         elif t == "code":
-            self.add_code(blk)
-        elif t == "image":
-            self.add_image(blk["key"], blk["caption"], blk["width_cm"], blk["landscape"])
-        elif t == "figpage":
-            self.add_figpage(blk["items"], blk["landscape"])
+            self.code(blk)
         else:
-            raise ValueError(f"Неизвестный тип блока: {t}")
+            raise ValueError(t)
 
-    def _add_list_item(self, text: str, bullet: bool = False, num: str | None = None):
-        """Пункт списка с висячим отступом: маркер/номер у левого края, текст с отступом 22pt."""
-        self.ensure_flow()
-        left = 22.0
-        prefix = "•" if bullet else num
-        p_atoms = build_atoms([(prefix, "r", BODY)])
-        pw = p_atoms[0]["w"] + measure(" ", "r", BODY)
-        atoms = build_atoms(rich(text))
-        if not atoms:
-            return
-        width = self.text_w - left
-        first_w = width + left - pw
-        lines = wrap_atoms(atoms, first_w, width)
-        heights = [line["size"] * LH for line in lines]
-        before_eff = 0.0
-        y = self.y + before_eff
-        if y + heights[0] > self.y1 + 0.05:
-            self.new_page("portrait")
-            y = self.y0
-        elif len(lines) > 1 and y + heights[0] + heights[1] > self.y1 + 0.05:
-            self.new_page("portrait")
-            y = self.y0
-        n = len(lines)
-        # маркер на первой строке
-        span = ASC["r"] - DESC["r"]
-        base = y + (heights[0] - span * BODY) / 2.0 + ASC["r"] * BODY
-        self.tw.append((self.x0, base), prefix, font=FONTS["r"], fontsize=BODY)
-        for i, line in enumerate(lines):
-            h = heights[i]
-            if y + h > self.y1 + 0.05:
-                self.new_page("portrait")
-                y = self.y0
-            is_last = (i == n - 1)
-            gap_extra = 0.0
-            w_line = first_w if i == 0 else width
-            if not is_last:
-                extra = w_line - line["w"]
-                gaps = len(line["items"]) - 1
-                if gaps > 0 and 0.0 < extra <= 14.0 * gaps:
-                    gap_extra = extra / gaps
-            x_draw = self.x0 + (pw if i == 0 else left)
-            draw_atoms(self.tw, line["items"], x_draw, y, h, gap_extra)
-            y += h
-        self.y = y + 2.5
-
-    # -------- содержание и завершение --------
-    def draw_toc(self) -> float:
+    def toc_page(self):
         self.flush()
-        page = self.doc[self.toc_page_index]
+        page = self.doc[1]
         tw = pymupdf.TextWriter(page.rect)
         x0, x1 = M_L, PW - M_R
         size = 16.0
         title = "Содержание"
         ty = M_T + 8.0
-        tw.append(((PW - measure(title, "b", size)) / 2.0, ty + 16.0 * 0.95), title,
-                  font=FONTS["b"], fontsize=size)
-        y = ty + 16.0 * 1.24 + 18.0
+        tw.append(((PW - measure(title, "b", size)) / 2.0, ty + 16.0 * 0.95), title, font=FONTS["b"], fontsize=size)
+        y = ty + 16.0 * 1.24 + 20.0
         es = 12.5
-        lh = es * 1.32
-        for level, text, pno in self.toc:
-            fk = "b" if level == 1 else "r"
-            left = x0 + (0.0 if level == 1 else 22.0)
-            before = 7.0 if level == 1 else 1.5
-            if y > ty + 45.0:
-                y += before
-            atoms = build_atoms([(text, fk, es)])
-            maxw = x1 - 40.0 - left
-            lines = wrap_atoms(atoms, maxw, maxw)
-            for i, line in enumerate(lines):
-                draw_atoms(tw, line["items"], left, y, lh)
-                if i == len(lines) - 1:
-                    label = str(pno)
-                    pw = measure(label, "r", es)
-                    dots_start = left + line["w"] + 4.0
-                    dots_end = x1 - pw - 4.0
-                    dot_w = measure(".", "r", es)
-                    nd = int(max(0.0, dots_end - dots_start) / dot_w)
-                    span = ASC["r"] - DESC["r"]
+        lh = es * 1.5
+        span = ASC["r"] - DESC["r"]
+        for _lvl, text, pno in self.toc:
+            line = wrap(build_atoms([(text, "r", es)]), x1 - 40.0 - x0, x1 - 40.0 - x0)
+            for i, ln in enumerate(line):
+                draw_items(tw, ln["items"], x0, y, lh)
+                if i == len(line) - 1:
+                    pw = measure(str(pno), "r", es)
+                    ds = x0 + ln["w"] + 4.0
+                    de = x1 - pw - 4.0
+                    nd = int(max(0.0, de - ds) / measure(".", "r", es))
                     base = y + (lh - span * es) / 2.0 + ASC["r"] * es
                     if nd > 0:
-                        tw.append((dots_start, base), "." * nd, font=FONTS["r"], fontsize=es)
-                    tw.append((x1 - pw, base), label, font=FONTS["r"], fontsize=es)
+                        tw.append((ds, base), "." * nd, font=FONTS["r"], fontsize=es)
+                    tw.append((x1 - pw, base), str(pno), font=FONTS["r"], fontsize=es)
                 y += lh
+            y += 3.0
         tw.write_text(page, color=TEXT_COLOR)
         return y
 
-    def finish(self):
-        self.flush()
+
+def build_pdf(blks):
+    p = Pdf()
+    p.title()
+    p.new_page()  # страница 2 — содержание
+    p.new_page()  # страница 3 — начало текста
+    for blk in blks:
+        p.add(blk)
+    p.flush()
+    y_end = p.toc_page()
+    if y_end > p.y1:
+        print("  ВНИМАНИЕ: содержание не помещается:", round(y_end, 1), ">", p.y1)
+    p.doc.set_toc([[int(l), t, int(n)] for l, t, n in p.toc])
+    p.doc.set_metadata({
+        "title": "Лабораторная работа 2. Классы, агрегация и композиция: отчёт",
+        "author": f"{AUTHOR} ({GROUP})",
+        "subject": "Курсовой проект: Фреймворк для реализации ролевых компьютерных игр",
+        "keywords": "C++, классы, композиция, агрегация, время жизни",
+        "creator": "scripts/build_report.py (PyMuPDF)",
+        "producer": "PyMuPDF",
+    })
+    try:
+        p.doc.subset_fonts()
+    except Exception as e:
+        print("  subset_fonts:", e)
+    p.doc.save(str(OUT_PDF), garbage=3, deflate=True)
+    n = p.doc.page_count
+    p.doc.close()
+    return n, p.toc
 
 
 # ============================================================================
-#                           DOCX-рендерер
+#                           DOCX-рендер
 # ============================================================================
-def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
+def build_docx(blks, toc):
     from docx import Document
-    from docx.enum.section import WD_ORIENT, WD_SECTION
     from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
     from docx.oxml import OxmlElement
@@ -791,15 +670,11 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
     from docx.shared import Cm, Pt, RGBColor
 
     TNR = "Times New Roman"
-    BODY_PT = 13.0
-    PAGE_W, PAGE_H = 21.0, 29.7
-    MAR_L, MAR_R, MAR_T, MAR_B = 2.5, 1.5, 2.0, 2.0
-    TEXT_W_CM = PAGE_W - MAR_L - MAR_R
     BLACK = RGBColor(0x11, 0x11, 0x11)
+    TEXT_W = 17.0
 
     doc = Document()
 
-    # ---------- вспомогательные ----------
     def set_rfonts(rpr, name):
         rf = rpr.find(qn("w:rFonts"))
         if rf is None:
@@ -811,18 +686,7 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
             if rf.get(qn(a)) is not None:
                 del rf.attrib[qn(a)]
 
-    def style_font(style, name, size, bold=None, italic=None, color=BLACK):
-        style.font.name = name
-        style.font.size = Pt(size)
-        if bold is not None:
-            style.font.bold = bold
-        if italic is not None:
-            style.font.italic = italic
-        style.font.color.rgb = color
-        rpr = style.element.get_or_add_rPr()
-        set_rfonts(rpr, name)
-
-    def run_font(run, name=TNR, size=BODY_PT, bold=None, italic=None, color=BLACK):
+    def run_font(run, name=TNR, size=BODY, bold=None, italic=None, color=BLACK):
         run.font.name = name
         run.font.size = Pt(size)
         if bold is not None:
@@ -832,78 +696,60 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
         run.font.color.rgb = color
         set_rfonts(run._r.get_or_add_rPr(), name)
 
-    def add_rich(par, text, size=BODY_PT, bold=False, italic=False, color=BLACK):
+    def add_rich(par, text, size=BODY, bold=False, italic=False):
         for part, is_b in split_bold(text):
             r = par.add_run(part)
-            run_font(r, TNR, size, bold or is_b, italic, color)
+            run_font(r, TNR, size, bold or is_b, italic)
+
+    def pf(par, align="justify", left=0.0, first=0.0, before=0.0, after=3.0, spacing=1.35, keep=False):
+        f = par.paragraph_format
+        f.alignment = {"justify": WD_ALIGN_PARAGRAPH.JUSTIFY, "left": WD_ALIGN_PARAGRAPH.LEFT,
+                       "center": WD_ALIGN_PARAGRAPH.CENTER}[align]
+        f.left_indent = Cm(left)
+        f.first_line_indent = Cm(first)
+        f.space_before = Pt(before)
+        f.space_after = Pt(after)
+        f.line_spacing = spacing
+        f.keep_with_next = keep
         return par
 
-    def pf(par, align="justify", left=0.0, first=0.0, before=0.0, after=3.0,
-           spacing=1.35, keep_next=False):
-        fmt = par.paragraph_format
-        fmt.alignment = {"justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
-                         "left": WD_ALIGN_PARAGRAPH.LEFT,
-                         "center": WD_ALIGN_PARAGRAPH.CENTER,
-                         "right": WD_ALIGN_PARAGRAPH.RIGHT}[align]
-        fmt.left_indent = Cm(left)
-        fmt.first_line_indent = Cm(first)
-        fmt.space_before = Pt(before)
-        fmt.space_after = Pt(after)
-        fmt.line_spacing = spacing
-        fmt.keep_with_next = keep_next
-        return par
-
-    # ---------- стили ----------
     st = doc.styles["Normal"]
-    style_font(st, TNR, BODY_PT)
+    st.font.name = TNR
+    st.font.size = Pt(BODY)
+    st.font.color.rgb = BLACK
+    set_rfonts(st.element.get_or_add_rPr(), TNR)
     st.paragraph_format.line_spacing = 1.35
     st.paragraph_format.space_after = Pt(3)
     st.paragraph_format.space_before = Pt(0)
-    # язык русский для стилей (переносы и проверка орфографии)
     rpr = st.element.get_or_add_rPr()
     lang = OxmlElement("w:lang")
     lang.set(qn("w:val"), "ru-RU")
     lang.set(qn("w:eastAsia"), "ru-RU")
-    lang.set(qn("w:bidi"), "ar-SA")
     rpr.append(lang)
 
-    hcfg = {
-        "Heading 1": dict(size=16.0, align="center", before=0.0, after=15.0),
-        "Heading 2": dict(size=14.0, align="left", before=15.0, after=7.0),
-        "Heading 3": dict(size=12.5, align="left", before=11.0, after=3.0),
-    }
-    for name, cfg in hcfg.items():
+    for name, size, before, after in (("Heading 1", 16.0, 0.0, 12.0), ("Heading 2", 13.5, 14.0, 6.0)):
         hs = doc.styles[name]
-        style_font(hs, TNR, cfg["size"], bold=True, italic=False, color=BLACK)
+        hs.font.name = TNR
+        hs.font.size = Pt(size)
+        hs.font.bold = True
+        hs.font.italic = False
+        hs.font.color.rgb = BLACK
+        set_rfonts(hs.element.get_or_add_rPr(), TNR)
         hf = hs.paragraph_format
-        hf.alignment = {"center": WD_ALIGN_PARAGRAPH.CENTER,
-                        "left": WD_ALIGN_PARAGRAPH.LEFT}[cfg["align"]]
-        hf.space_before = Pt(cfg["before"])
-        hf.space_after = Pt(cfg["after"])
+        hf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        hf.space_before = Pt(before)
+        hf.space_after = Pt(after)
         hf.line_spacing = 1.15
         hf.keep_with_next = True
         hf.first_line_indent = Cm(0)
         hf.left_indent = Cm(0)
 
-    # ---------- секции и колонтитулы ----------
-    def configure_section(sec, landscape: bool):
-        if landscape:
-            sec.orientation = WD_ORIENT.LANDSCAPE
-            sec.page_width, sec.page_height = Cm(PAGE_H), Cm(PAGE_W)
-        else:
-            sec.orientation = WD_ORIENT.PORTRAIT
-            sec.page_width, sec.page_height = Cm(PAGE_W), Cm(PAGE_H)
-        sec.left_margin = Cm(MAR_L)
-        sec.right_margin = Cm(MAR_R)
-        sec.top_margin = Cm(MAR_T)
-        sec.bottom_margin = Cm(MAR_B)
-        sec.footer_distance = Cm(1.0)
-        sec.header_distance = Cm(1.0)
-        sec.different_first_page_header_footer = False
-
-    sec0 = doc.sections[0]
-    configure_section(sec0, False)
-    sec0.different_first_page_header_footer = True
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)
+    sec.left_margin, sec.right_margin = Cm(2.5), Cm(1.5)
+    sec.top_margin, sec.bottom_margin = Cm(2.0), Cm(2.0)
+    sec.footer_distance = Cm(1.0)
+    sec.different_first_page_header_footer = True
 
     def add_field(par, instr, placeholder="1"):
         def fld(kind):
@@ -913,7 +759,6 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
             if kind == "begin":
                 el.set(qn("w:dirty"), "true")
             r._r.append(el)
-            return r
         fld("begin")
         r = par.add_run()
         it = OxmlElement("w:instrText")
@@ -925,112 +770,72 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
         fld("end")
         return rt
 
-    fpar = sec0.footer.paragraphs[0]
-    fpar.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r1 = fpar.add_run("— ")
-    run_font(r1, TNR, 10.5, color=RGBColor(0x55, 0x55, 0x55))
-    rt = add_field(fpar, "PAGE", "2")
-    run_font(rt, TNR, 10.5, color=RGBColor(0x55, 0x55, 0x55))
-    r2 = fpar.add_run(" —")
-    run_font(r2, TNR, 10.5, color=RGBColor(0x55, 0x55, 0x55))
+    GREY = RGBColor(0x55, 0x55, 0x55)
+    fp = sec.footer.paragraphs[0]
+    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r1 = fp.add_run("— ")
+    run_font(r1, TNR, 10.5, color=GREY)
+    rt = add_field(fp, "PAGE", "2")
+    run_font(rt, TNR, 10.5, color=GREY)
+    r2 = fp.add_run(" —")
+    run_font(r2, TNR, 10.5, color=GREY)
 
-    # ---------- титульный лист ----------
-    def title_line(text, size, bold=False, italic=False, before=0.0, after=0.0):
+    def tline(text, size, bold=False, italic=False, before=0.0, after=0.0):
         par = doc.add_paragraph()
         pf(par, "center", before=before, after=after, spacing=1.15)
         add_rich(par, text, size=size, bold=bold, italic=italic)
-        return par
 
-    title_line("ЗАДАНИЕ 3", 13.0, bold=True, before=100.0, after=110.0)
-    title_line("UML-диаграммы", 26.0, bold=True, after=10.0)
-    title_line("предметной области", 17.0, after=8.0)
-    title_line("«Фреймворк для реализации", 18.0, bold=True, after=2.0)
-    title_line("ролевых компьютерных игр»", 18.0, bold=True, after=70.0)
-    for s in ("Диаграмма вариантов использования", "Текстовые спецификации вариантов использования",
-              "Диаграмма классов", "Таблица трассировки классов",
-              "Проверка сценария вызовами методов"):
-        title_line(s, 13.5, after=3.0)
-    title_line("Отчёт по заданию 3", 13.0, italic=True, before=38.0, after=0.0)
-    title_line("Выполнил: Максимов Максим Максимович", 13.5, before=60.0, after=2.0)
-    title_line("Группа ПИ-51", 13.5, after=0.0)
-    title_line("2026", 13.0, before=50.0)
+    # титул
+    tline("ЛАБОРАТОРНАЯ РАБОТА 2", 13.0, bold=True, before=90.0, after=110.0)
+    tline("Классы, агрегация", 26.0, bold=True, after=2.0)
+    tline("и композиция", 26.0, bold=True, after=14.0)
+    tline("предметная область", 17.0, after=8.0)
+    tline("«Фреймворк для реализации", 18.0, bold=True, after=2.0)
+    tline("ролевых компьютерных игр»", 18.0, bold=True, after=60.0)
+    for s in ("Классы: Property, EntityType, Item, Inventory", "Демонстрационная программа на C++",
+              "Отчёт по лабораторной работе"):
+        tline(s, 13.5, after=3.0)
+    tline(f"Выполнил: {AUTHOR}", 13.5, before=50.0, after=3.0)
+    tline(f"Группа {GROUP}", 13.5, after=0.0)
+    tline("2026", 13.0, before=150.0)
 
-    # ---------- содержание (поле TOC с кэшированными строками) ----------
+    # содержание (поле TOC)
     toc_title = doc.add_paragraph()
     toc_title.paragraph_format.page_break_before = True
-    pf(toc_title, "center", before=6.0, after=16.0, spacing=1.15, keep_next=True)
+    pf(toc_title, "center", before=6.0, after=16.0, spacing=1.15, keep=True)
     add_rich(toc_title, "Содержание", size=16.0, bold=True)
-
-    entries = toc_entries or []
-    if not entries:
-        for blk in blocks:
-            if blk["t"] in ("h1", "h2"):
-                entries.append([int(blk["t"][1]), blk["text"], ""])
-    if entries:
-        TAB_POS = Cm(TEXT_W_CM)
-        first_par = None
-        for idx, (level, text, pno) in enumerate(entries):
-            par = doc.add_paragraph()
-            pf(par, "left", left=0.0 if level == 1 else 0.6,
-               after=2.0 if level == 1 else 0.0, spacing=1.25)
-            par.paragraph_format.space_before = Pt(6.0 if level == 1 else 0.0)
-            ts = par.paragraph_format.tab_stops
-            ts.add_tab_stop(TAB_POS, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
-            if idx == 0:
-                first_par = par
-                r = par.add_run()
-                fc = OxmlElement("w:fldChar")
-                fc.set(qn("w:fldCharType"), "begin")
-                fc.set(qn("w:dirty"), "true")
-                r._r.append(fc)
-                r = par.add_run()
-                it = OxmlElement("w:instrText")
-                it.set(qn("xml:space"), "preserve")
-                it.text = ' TOC \\o "1-2" \\h \\z \\u '
-                r._r.append(it)
-                r = par.add_run()
-                fc = OxmlElement("w:fldChar")
-                fc.set(qn("w:fldCharType"), "separate")
-                r._r.append(fc)
-            r = par.add_run(text)
-            run_font(r, TNR, 12.5, bold=(level == 1))
-            r = par.add_run("\t" + str(pno))
-            run_font(r, TNR, 12.5, bold=False)
-            if idx == len(entries) - 1:
-                r = par.add_run()
-                fc = OxmlElement("w:fldChar")
-                fc.set(qn("w:fldCharType"), "end")
-                r._r.append(fc)
-
-    # обновление полей при открытии в Word
+    for idx, (_lvl, text, pno) in enumerate(toc):
+        par = doc.add_paragraph()
+        pf(par, "left", after=6.0, spacing=1.3)
+        par.paragraph_format.tab_stops.add_tab_stop(Cm(TEXT_W), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        if idx == 0:
+            r = par.add_run()
+            fc = OxmlElement("w:fldChar")
+            fc.set(qn("w:fldCharType"), "begin")
+            fc.set(qn("w:dirty"), "true")
+            r._r.append(fc)
+            r = par.add_run()
+            it = OxmlElement("w:instrText")
+            it.set(qn("xml:space"), "preserve")
+            it.text = ' TOC \\o "1-1" \\h \\z \\u '
+            r._r.append(it)
+            r = par.add_run()
+            fc = OxmlElement("w:fldChar")
+            fc.set(qn("w:fldCharType"), "separate")
+            r._r.append(fc)
+        r = par.add_run(text)
+        run_font(r, TNR, 12.5)
+        r = par.add_run("\t" + str(pno))
+        run_font(r, TNR, 12.5)
+        if idx == len(toc) - 1:
+            r = par.add_run()
+            fc = OxmlElement("w:fldChar")
+            fc.set(qn("w:fldCharType"), "end")
+            r._r.append(fc)
     settings = doc.settings.element
-    uf = settings.find(qn("w:updateFields"))
-    if uf is None:
-        uf = OxmlElement("w:updateFields")
-        settings.append(uf)
+    uf = OxmlElement("w:updateFields")
     uf.set(qn("w:val"), "true")
-
-    # ---------- состояние секций ----------
-    class State:
-        def __init__(self):
-            self.landscape = False
-            self.page_has_content = True
-            self.sections = [sec0]
-
-        def ensure(self, landscape: bool):
-            if landscape != self.landscape:
-                sec = doc.add_section(WD_SECTION.NEW_PAGE)
-                configure_section(sec, landscape)
-                self.sections.append(sec)
-                self.landscape = landscape
-                self.page_has_content = False
-
-        def break_if_needed(self):
-            if self.page_has_content:
-                doc.add_page_break()
-                self.page_has_content = False
-
-    state = State()
+    settings.append(uf)
 
     def shade(cell, fill):
         tcpr = cell._tc.get_or_add_tcPr()
@@ -1040,32 +845,17 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
         shd.set(qn("w:fill"), fill)
         tcpr.append(shd)
 
-    def cell_text(cell, text, size, bold=False, align="left"):
-        cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        par = cell.paragraphs[0]
-        fmt = par.paragraph_format
-        fmt.alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "l": WD_ALIGN_PARAGRAPH.LEFT,
-                         "center": WD_ALIGN_PARAGRAPH.CENTER, "c": WD_ALIGN_PARAGRAPH.CENTER,
-                         "right": WD_ALIGN_PARAGRAPH.RIGHT, "r": WD_ALIGN_PARAGRAPH.RIGHT}[align]
-        fmt.space_before = Pt(1.5)
-        fmt.space_after = Pt(1.5)
-        fmt.line_spacing = 1.08
-        fmt.first_line_indent = Cm(0)
-        add_rich(par, text, size=size, bold=bold)
-
-    def add_table_docx(blk):
+    def table_docx(blk):
         cols, rows = blk["cols"], blk["rows"]
         n = len(cols)
         fr = [float(f) for f in blk["widths"]]
         s = sum(fr)
-        widths = [TEXT_W_CM * f / s for f in fr]
+        widths = [TEXT_W * f / s for f in fr]
         fs = float(blk.get("font", 9.0))
-        align = blk.get("align") or ("c" + "l" * (n - 1))
-
+        align = blk.get("align", "l" * n)
         cap = doc.add_paragraph()
-        pf(cap, "left", before=7.0, after=2.5, spacing=1.2, keep_next=True)
+        pf(cap, "left", before=7.0, after=2.5, spacing=1.2, keep=True)
         add_rich(cap, blk["caption"], size=11.5)
-
         tbl = doc.add_table(rows=1 + len(rows), cols=n)
         tbl.style = "Table Grid"
         tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -1074,7 +864,6 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
         layout = OxmlElement("w:tblLayout")
         layout.set(qn("w:type"), "fixed")
         tblpr.append(layout)
-        # минимальные внутренние отступы ячеек
         mar = OxmlElement("w:tblCellMar")
         for side, v in (("top", 30), ("left", 55), ("bottom", 30), ("right", 55)):
             el = OxmlElement(f"w:{side}")
@@ -1085,306 +874,93 @@ def build_docx(blocks: list[dict], toc_entries: list[list] | None = None):
         for i, w in enumerate(widths):
             tbl.columns[i].width = Cm(w)
 
-        def fill_row(tr, values, header: bool):
+        def fill(tr, values, header):
             trpr = tr._tr.get_or_add_trPr()
-            cs = OxmlElement("w:cantSplit")
-            trpr.append(cs)
+            trpr.append(OxmlElement("w:cantSplit"))
             if header:
-                th = OxmlElement("w:tblHeader")
-                trpr.append(th)
+                trpr.append(OxmlElement("w:tblHeader"))
             for ci in range(n):
                 cell = tr.cells[ci]
                 cell.width = Cm(widths[ci])
+                cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
                 if header:
                     shade(cell, "DCE6F1")
-                cell_text(cell, values[ci].replace("\n", " "), fs,
-                          bold=header, align="center" if header else align[ci])
+                par = cell.paragraphs[0]
+                f = par.paragraph_format
+                f.alignment = {"l": WD_ALIGN_PARAGRAPH.LEFT, "c": WD_ALIGN_PARAGRAPH.CENTER,
+                               "r": WD_ALIGN_PARAGRAPH.RIGHT}["c" if header else align[ci]]
+                f.space_before = Pt(1.5)
+                f.space_after = Pt(1.5)
+                f.line_spacing = 1.08
+                f.first_line_indent = Cm(0)
+                add_rich(par, str(values[ci]).replace("\n", " "), size=fs, bold=header)
 
-        fill_row(tbl.rows[0], cols, True)
+        fill(tbl.rows[0], cols, True)
         for ri, row in enumerate(rows, start=1):
-            fill_row(tbl.rows[ri], row, False)
-        # небольшой отступ после таблицы
+            fill(tbl.rows[ri], row, False)
         after = doc.add_paragraph()
-        pf(after, "left", before=0.0, after=0.0, spacing=1.0)
-        after.paragraph_format.space_after = Pt(2.0)
-        r = after.add_run("")
-        run_font(r, TNR, 4.0)
+        pf(after, "left", before=0.0, after=2.0, spacing=1.0)
+        run_font(after.add_run(""), TNR, 4.0)
 
-    def add_code_docx(blk):
+    def code_docx(blk):
         if blk.get("caption"):
             cap = doc.add_paragraph()
-            pf(cap, "left", before=7.0, after=2.5, spacing=1.2, keep_next=True)
+            pf(cap, "left", before=7.0, after=2.5, spacing=1.2, keep=True)
             add_rich(cap, blk["caption"], size=11.5)
         tbl = doc.add_table(rows=1, cols=1)
         tbl.style = "Table Grid"
         tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
         tbl.autofit = False
-        tbl.columns[0].width = Cm(TEXT_W_CM)
+        tbl.columns[0].width = Cm(TEXT_W)
         cell = tbl.rows[0].cells[0]
-        cell.width = Cm(TEXT_W_CM)
+        cell.width = Cm(TEXT_W)
         shade(cell, "F2F2F2")
         first = True
         for ln in blk["lines"]:
             par = cell.paragraphs[0] if first else cell.add_paragraph()
             first = False
-            fmt = par.paragraph_format
-            fmt.space_before = Pt(0)
-            fmt.space_after = Pt(0)
-            fmt.line_spacing = 1.0
-            fmt.first_line_indent = Cm(0)
-            fmt.alignment = WD_ALIGN_PARAGRAPH.LEFT
-            r = par.add_run(ln if ln else " ")
-            run_font(r, "Consolas", 8.0)
+            f = par.paragraph_format
+            f.space_before = Pt(0)
+            f.space_after = Pt(0)
+            f.line_spacing = 1.0
+            f.first_line_indent = Cm(0)
+            f.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            run_font(par.add_run(ln if ln else " "), "Consolas", 8.0)
         after = doc.add_paragraph()
-        pf(after, "left", before=0.0, after=0.0, spacing=1.0)
-        r = after.add_run("")
-        run_font(r, TNR, 4.0)
+        pf(after, "left", before=0.0, after=2.0, spacing=1.0)
+        run_font(after.add_run(""), TNR, 4.0)
 
-    def add_picture_docx(path: Path, caption: str, width_cm: float, avail_w_cm: float):
-        with Image.open(path) as im:
-            iw, ih = im.size
-        ratio = ih / iw
-        wcm = avail_w_cm if width_cm <= 0 else min(width_cm, avail_w_cm)
-        par = doc.add_paragraph()
-        pf(par, "center", before=0.0, after=4.0, spacing=1.0, keep_next=True)
-        run = par.add_run()
-        run.add_picture(str(path), width=Cm(wcm))
-        cap = doc.add_paragraph()
-        pf(cap, "center", before=0.0, after=8.0, spacing=1.15)
-        add_rich(cap, caption, size=11.5)
-
-    def add_figure(blk, state: State):
-        key = blk["key"]
-        landscape = bool(blk["landscape"])
-        state.ensure(landscape)
-        state.break_if_needed()
-        avail = PAGE_W - MAR_L - MAR_R if landscape else TEXT_W_CM
-        add_picture_docx(ASSETS / f"{key}.png", blk["caption"], blk["width_cm"], avail)
-        state.page_has_content = True
-
-    def add_figpage_docx(blk, state: State):
-        landscape = bool(blk["landscape"])
-        state.ensure(landscape)
-        state.break_if_needed()
-        avail = PAGE_W - MAR_L - MAR_R if landscape else TEXT_W_CM
-        for it in blk["items"]:
-            add_picture_docx(ASSETS / f"{it['key']}.png", it["caption"], it["width_cm"], avail)
-        state.page_has_content = True
-
-    def add_list_item_docx(text, prefix):
-        par = doc.add_paragraph()
-        pf(par, "justify", left=1.0, first=-1.0, after=2.5, spacing=1.35)
-        par.paragraph_format.tab_stops.add_tab_stop(Cm(1.0), WD_TAB_ALIGNMENT.LEFT)
-        r = par.add_run(prefix + "\t")
-        run_font(r, TNR, BODY_PT)
-        add_rich(par, text, size=BODY_PT)
-
-    # ---------- проход по блокам ----------
-    for blk in blocks:
+    for blk in blks:
         t = blk["t"]
-        if t in ("h1", "h2", "h3"):
-            state.ensure(False)
-            lvl = int(t[1])
-            par = doc.add_paragraph(style=f"Heading {lvl}")
-            add_rich(par, blk["text"], size={1: 16.0, 2: 14.0, 3: 12.5}[lvl], bold=True)
-            if lvl == 1:
-                par.paragraph_format.page_break_before = True
-            state.page_has_content = True
+        if t == "h2":
+            par = doc.add_paragraph(style="Heading 1")
+            add_rich(par, blk["text"], size=13.5, bold=True)
         elif t == "p":
-            state.ensure(False)
             par = doc.add_paragraph()
             pf(par, "justify", first=0.0 if blk.get("ni") else 0.85, after=5.0)
             add_rich(par, blk["text"])
-            state.page_has_content = True
-        elif t == "field":
-            state.ensure(False)
-            par = doc.add_paragraph()
-            pf(par, "justify", first=0.0, after=3.0)
-            r = par.add_run(blk["label"] + " ")
-            run_font(r, TNR, BODY_PT, bold=True)
-            add_rich(par, blk["text"])
-            state.page_has_content = True
-        elif t == "sub":
-            state.ensure(False)
-            par = doc.add_paragraph()
-            pf(par, "justify", left=0.85, first=0.0, after=2.5)
-            add_rich(par, blk["text"])
-            state.page_has_content = True
-        elif t == "ext":
-            state.ensure(False)
-            par = doc.add_paragraph()
-            pf(par, "justify", left=0.85, first=0.0, before=3.0, after=2.5)
-            r = par.add_run(blk["num"] + " ")
-            run_font(r, TNR, BODY_PT, bold=True)
-            add_rich(par, blk["text"])
-            state.page_has_content = True
-        elif t == "ul":
-            state.ensure(False)
-            for item in blk["items"]:
-                add_list_item_docx(item, "•")
-            state.page_has_content = True
-        elif t == "ol":
-            state.ensure(False)
-            for i, item in enumerate(blk["items"], start=1):
-                add_list_item_docx(item, f"{i}.")
-            state.page_has_content = True
         elif t == "table":
-            state.ensure(False)
-            add_table_docx(blk)
-            state.page_has_content = True
+            table_docx(blk)
         elif t == "code":
-            state.ensure(False)
-            add_code_docx(blk)
-            state.page_has_content = True
-        elif t == "image":
-            add_figure(blk, state)
-        elif t == "figpage":
-            add_figpage_docx(blk, state)
-        else:
-            raise ValueError(f"Неизвестный тип блока: {t}")
-
-    # у всех секций после титульной колонтитул на первой странице не скрываем
-    for sec in doc.sections[1:]:
-        sec.different_first_page_header_footer = False
+            code_docx(blk)
 
     cp = doc.core_properties
-    cp.title = DOC_TITLE
-    cp.subject = "Диаграмма вариантов использования, спецификации, диаграмма классов, трассировка, проверка сценарием"
-    cp.author = "Максимов Максим Максимович (ПИ-51)"
+    cp.title = "Лабораторная работа 2. Классы, агрегация и композиция: отчёт"
+    cp.author = f"{AUTHOR} ({GROUP})"
+    cp.subject = "Курсовой проект: Фреймворк для реализации ролевых компьютерных игр"
     cp.comments = ""
-
     doc.save(str(OUT_DOCX))
-    return len(doc.sections)
-
-
-# ============================================================================
-#                           Проверка и сборка
-# ============================================================================
-def check_blocks(blocks: list[dict]):
-    """Контрольные проверки содержания перед рендером."""
-    problems = []
-    for bi, blk in enumerate(blocks):
-        if blk["t"] == "table":
-            cap = blk["caption"]
-            for ri, row in enumerate(blk["rows"]):
-                if len(row) != len(blk["cols"]):
-                    problems.append(f"Таблица «{cap[:40]}», строка {ri}: {len(row)} ячеек вместо {len(blk['cols'])}")
-            if abs(sum(blk["widths"]) - 1.0) > 0.02:
-                problems.append(f"Таблица «{cap[:40]}»: сумма долей ширины {sum(blk['widths']):.3f}")
-            if "Трассировка" in cap:
-                for row in blk["rows"]:
-                    resp = row[2]
-                    if re.search(r"(?<![А-Яа-яЁё])и(?![А-Яа-яЁё])", resp):
-                        problems.append(f"Трассировка, {row[0]}: союз «и» в ответственности")
-                    if resp.count(".") != 1 or not resp.endswith("."):
-                        problems.append(f"Трассировка, {row[0]}: не одно предложение")
-        elif blk["t"] in ("image",):
-            if not (ASSETS / f"{blk['key']}.png").exists():
-                problems.append(f"Нет файла рисунка {blk['key']}.png")
-        elif blk["t"] == "figpage":
-            for it in blk["items"]:
-                if not (ASSETS / f"{it['key']}.png").exists():
-                    problems.append(f"Нет файла рисунка {it['key']}.png")
-    # все ли рисунки и таблицы идут по порядку номеров
-    fig_nums, tab_nums = [], []
-    for blk in blocks:
-        if blk["t"] == "image":
-            m = re.match(r"Рисунок\s+(\d+)", blk["caption"])
-            fig_nums.append(int(m.group(1)) if m else -1)
-        elif blk["t"] == "figpage":
-            for it in blk["items"]:
-                m = re.match(r"Рисунок\s+(\d+)", it["caption"])
-                fig_nums.append(int(m.group(1)) if m else -1)
-        elif blk["t"] == "table":
-            m = re.match(r"Таблица\s+(\d+)", blk["caption"])
-            tab_nums.append(int(m.group(1)) if m else -1)
-    if fig_nums != list(range(1, len(fig_nums) + 1)):
-        problems.append(f"Нумерация рисунков сбита: {fig_nums}")
-    if tab_nums != list(range(1, len(tab_nums) + 1)):
-        problems.append(f"Нумерация таблиц сбита: {tab_nums}")
-    return problems, len(fig_nums), len(tab_nums)
-
-
-def assemble_blocks() -> list[dict]:
-    blocks: list[dict] = []
-    blocks += report_part1.part1()
-    blocks += report_part2.part2()
-    blocks += report_part3.part3()
-    blocks += report_part4.part4()
-    return blocks
-
-
-def build_pdf(blocks: list[dict]):
-    t0 = time.time()
-    doc = pymupdf.open()
-    b = PdfBuilder(doc)
-    b.title_page()
-    b.new_page("portrait", footer=True)        # страница 2 — содержание
-    for blk in blocks:
-        b.add_block(blk)
-    b.finish()
-    y_end = b.draw_toc()
-    if y_end > b.y1 + 0.5:
-        print(f"  ВНИМАНИЕ: содержание не помещается на одну страницу (низ {y_end:.1f} > {b.y1:.1f})")
-    doc.set_toc([[int(lvl), text, int(pno)] for lvl, text, pno in b.toc])
-    doc.set_metadata({
-        "title": DOC_TITLE,
-        "subject": "Диаграмма вариантов использования, спецификации UC, диаграмма классов, трассировка, проверка сценарием",
-        "author": "Максимов Максим Максимович (ПИ-51)",
-        "keywords": "UML, варианты использования, диаграмма классов, трассировка, игровой мир",
-        "creator": "build_report.py (PyMuPDF)",
-        "producer": "PyMuPDF",
-    })
-    try:
-        doc.subset_fonts()
-    except Exception as e:  # не критично
-        print("  subset_fonts:", e)
-    doc.save(str(OUT_PDF), garbage=3, deflate=True)
-    info = {
-        "pages": doc.page_count,
-        "toc": list(b.toc),
-        "landscape_pages": [i + 1 for i, p in enumerate(doc) if p.rect.width > p.rect.height],
-        "size_kb": OUT_PDF.stat().st_size // 1024,
-        "sec": round(time.time() - t0, 1),
-    }
-    doc.close()
-    return info
 
 
 def main():
-    args = [a.lower() for a in sys.argv[1:]]
-    do_pdf = not args or "pdf" in args
-    do_docx = not args or "docx" in args
-    blocks = assemble_blocks()
-    problems, n_fig, n_tab = check_blocks(blocks)
-    print(f"Блоков: {len(blocks)}; рисунков: {n_fig}; таблиц: {n_tab}")
-    if problems:
-        print("ПРОБЛЕМЫ:")
-        for p_ in problems:
-            print("  -", p_)
-    else:
-        print("Проверки содержания пройдены.")
-
-    info = None
-    toc_for_docx = None
-    if do_pdf:
-        info = build_pdf(blocks)
-        print(f"PDF: {OUT_PDF.name}: страниц {info['pages']}, {info['size_kb']} КБ, "
-              f"{info['sec']} с; альбомных страниц: {len(info['landscape_pages'])}")
-        print("  Содержание:")
-        for lvl, text, pno in info["toc"]:
-            print(f"   {'  ' * (lvl - 1)}{text} .... {pno}")
-        toc_for_docx = info["toc"]
-    if do_docx and toc_for_docx is None and OUT_PDF.exists():
-        try:
-            src = pymupdf.open(str(OUT_PDF))
-            toc_for_docx = [list(e) for e in src.get_toc()]
-            src.close()
-        except Exception as e:  # номера страниц будут проставлены Word при обновлении поля
-            print("  не удалось прочитать закладки PDF:", e)
-    if do_docx:
-        n_sec = build_docx(blocks, toc_for_docx)
-        print(f"DOCX: {OUT_DOCX.name}: секций {n_sec}, {OUT_DOCX.stat().st_size // 1024} КБ")
+    blks = blocks()
+    (ROOT / "docs").mkdir(exist_ok=True)
+    n, toc = build_pdf(blks)
+    print(f"PDF: {OUT_PDF.name}: страниц {n}, {OUT_PDF.stat().st_size // 1024} КБ")
+    for _l, t, pno in toc:
+        print(f"  {t} .... {pno}")
+    build_docx(blks, toc)
+    print(f"DOCX: {OUT_DOCX.name}: {OUT_DOCX.stat().st_size // 1024} КБ")
 
 
 if __name__ == "__main__":
