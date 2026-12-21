@@ -1,12 +1,18 @@
 //
 // ФАЙЛ main.cpp
 //
+#include "armor.hpp"
+#include "base_item.hpp"
 #include "entity_type.hpp"
 #include "inventory.hpp"
-#include "item.hpp"
+#include "weapon.hpp"
 
+#include <iomanip>
 #include <iostream>
 #include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
 
 using namespace rpg;
 
@@ -18,199 +24,207 @@ void PrintHeader(const char* text)
     std::cout << "\n=== " << text << " ===\n";
 }
 
-// Композиция: свойства — части типа; тип владеет ими единолично (std::unique_ptr).
-void DemoComposition()
+// Тип предмета с одним свойством: общий для демонстрации наследования и копирования.
+std::shared_ptr<EntityType> MakeType(std::string_view name, std::string_view propertyName, double defaultValue,
+                                     double minimum, double maximum)
 {
-    PrintHeader("Композиция: тип и его свойства (unique_ptr)");
-    {
-        EntityType character("Персонаж", "персонаж");
-        character.AddProperty("здоровье", "ед.", 100.0, 0.0, 100.0);
-        character.AddProperty("сила", "ед.", 10.0, 0.0, 30.0);
-        std::cout << "Свойств у типа: " << character.GetPropertyCount() << "\n";
-        double health = 0.0;
-        if (character.MakeDefaultValue("здоровье", health))
-        {
-            std::cout << "Здоровье по умолчанию: " << health << "\n";
-        }
-        std::cout << "-- выход из вложенного блока: сначала части, затем целое\n";
-    }
-    std::cout << "После блока тип «Персонаж» уничтожен вместе со свойствами.\n";
+    auto type = std::make_shared<EntityType>(name, "предмет");
+    type->AddProperty(propertyName, "ед.", defaultValue, minimum, maximum);
+    return type;
 }
 
-// Агрегация: инвентарь только наблюдает за предметами (std::weak_ptr) и не продлевает им жизнь.
-void DemoAggregationLifetime()
+// Массив unique_ptr<BaseItem>: разные наследники, работа через указатель на базовый класс.
+void DemoHierarchy()
 {
-    PrintHeader("Агрегация: инвентарь наблюдает за предметом (weak_ptr)");
-    auto sword = std::make_shared<Item>("меч", 6.0, 5.0);
+    PrintHeader("Иерархия: массив std::unique_ptr<BaseItem> и вызовы через базовый указатель");
+    const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    const auto armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+
+    std::unique_ptr<BaseItem> items[3];
+    items[0] = std::make_unique<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
+    items[1] = std::make_unique<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
+    items[2] = std::make_unique<Weapon>("кинжал", 1.5, 3.0, weaponType, 4.0, "колющий");
+
+    std::cout << std::fixed << std::setprecision(1);
+    for (int i = 0; i < 3; ++i)
     {
-        auto bag = std::make_unique<Inventory>(10.0);
+        std::cout << "items[" << i << "]: " << items[i]->Describe() << "\n";
+        std::cout << "  сила через BaseItem: " << items[i]->GetPower() << ", инв. № " << items[i]->GetInventoryNumber()
+                  << ", тип «" << items[i]->GetType().GetName() << "»\n";
+    }
+    std::cout << "-- выход из функции: unique_ptr<BaseItem> уничтожает наследников через виртуальный деструктор\n";
+}
+
+// Виртуальный деструктор: удаление наследника через указатель на базовый класс.
+void DemoVirtualDestructor()
+{
+    PrintHeader("Виртуальный деструктор: удаление наследника через unique_ptr<BaseItem>");
+    const auto type = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    std::unique_ptr<BaseItem> item = std::make_unique<Weapon>("кинжал", 1.5, 3.0, type, 4.0, "колющий");
+    std::cout << "Перед reset(): " << item->Describe() << "\n";
+    std::cout << "-- item.reset(): сначала ~Weapon, затем ~BaseItem\n";
+    item.reset();
+    std::cout << "После reset() указатель пуст: " << (item ? "нет" : "да") << "\n";
+}
+
+// Порядок вызова конструкторов и деструкторов для наследника Weapon.
+void DemoConstructors()
+{
+    PrintHeader("Конструкторы: по умолчанию, с параметрами, копирования, перемещения");
+    const auto type = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    {
+        std::cout << "-- конструктор по умолчанию:\n";
+        Weapon defaultWeapon;
+        std::cout << "-- конструктор с параметрами (базовый — в списке инициализации):\n";
+        Weapon sword{ "меч", 6.0, 5.0, type, 8.0, "рубящий" };
+        std::cout << "-- конструктор копирования (глубокая копия):\n";
+        Weapon copy{ sword };
+        std::cout << "-- конструктор перемещения:\n";
+        Weapon moved{ std::move(copy) };
+        std::cout << "moved: " << moved.Describe() << "\n";
+        std::cout << "copy после перемещения: имя «" << copy.GetName() << "»\n";
+        std::cout << "-- выход из блока: деструкторы в обратном порядке\n";
+    }
+}
+
+// Поверхностная копия делит вложенный тип, глубокая — создаёт собственный экземпляр.
+void DemoCopyAndClone()
+{
+    PrintHeader("Поверхностная и глубокая копия: shared_ptr, конструктор копирования, Clone()");
+    const auto type = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    Weapon original{ "меч", 6.0, 5.0, type, 8.0, "рубящий" };
+    std::cout << "Оригинал: " << original.Describe() << "; свойств в типе: " << original.GetType().GetPropertyCount()
+              << "\n";
+
+    std::cout << "-- поверхностная копия: новый предмет, но общий вложенный тип\n";
+    std::unique_ptr<BaseItem> shallow = original.ShallowCopy();
+    shallow->AddTypeProperty("редкость", "ур.", 1.0, 0.0, 5.0);
+    std::cout << "Свойств в типе оригинала после изменения у поверхностной копии: "
+              << original.GetType().GetPropertyCount() << " (общий тип)\n";
+    std::cout << "Свойств в типе поверхностной копии: " << shallow->GetType().GetPropertyCount() << "\n";
+
+    std::cout << "-- глубокая копия: собственный экземпляр типа\n";
+    std::unique_ptr<BaseItem> deep = original.Clone();
+    deep->AddTypeProperty("качество", "ур.", 2.0, 0.0, 5.0);
+    std::cout << "Свойств в типе оригинала после изменения у глубокой копии: "
+              << original.GetType().GetPropertyCount() << " (оригинал не изменился)\n";
+    std::cout << "Свойств в типе глубокой копии: " << deep->GetType().GetPropertyCount() << "\n";
+
+    std::cout << "-- прямое копирование конструктором: Weapon direct{ original };\n";
+    Weapon direct{ original };
+    direct.AddTypeProperty("вес_в_руке", "ед.", 1.0, 0.0, 3.0);
+    std::cout << "Свойств у оригинала: " << original.GetType().GetPropertyCount() << ", у direct: "
+              << direct.GetType().GetPropertyCount() << "\n";
+    std::cout << "-- выход из функции: direct, deep, shallow, original, затем общий тип\n";
+}
+
+// Присваивание с проверкой this, цепочка присваиваний и статический счётчик.
+void DemoAssignmentAndThis()
+{
+    PrintHeader("Присваивание, this и статический счётчик");
+    const auto typeA = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    const auto typeB = MakeType("Оружие", "урон", 6.0, 0.0, 50.0);
+    Weapon first{ "клинок", 4.0, 5.0, typeA, 7.0, "рубящий" };
+    Weapon second{ "топор", 7.0, 6.0, typeB, 9.0, "рубящий" };
+
+    std::cout << "-- глубокое присваивание: first = second\n";
+    first = second;
+    first.AddTypeProperty("новое", "ед.", 1.0, 0.0, 3.0);
+    std::cout << "Свойств у second: " << second.GetType().GetPropertyCount() << ", у first: "
+              << first.GetType().GetPropertyCount() << " (тип first — собственная копия)\n";
+
+    std::cout << "-- самоприсваивание через ссылку-псевдоним: alias = first\n";
+    Weapon& alias = first;
+    alias = first;
+    std::cout << "first после самоприсваивания: " << first.Describe() << "\n";
+
+    std::cout << "-- цепочка присваиваний: third = first = second (operator= возвращает *this)\n";
+    Weapon third;
+    third = first = second;
+    std::cout << "third: " << third.Describe() << "\n";
+
+    std::cout << "Выдано инвентарных номеров: " << BaseItem::GetIssuedNumberCount() << "\n";
+    std::cout << "Следующий номер без объекта: " << BaseItem::NextInventoryNumber() << "\n";
+    std::cout << "Выдано инвентарных номеров после вызова: " << BaseItem::GetIssuedNumberCount() << "\n";
+}
+
+// Обработка строк по теме проекта: конкатенация, поиск, подстрока, сравнение.
+void DemoStrings()
+{
+    PrintHeader("Строки: конкатенация, find, substr, сравнение");
+    const auto type = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    Weapon sword{ "Стальной меч рассвета", 6.0, 5.0, type, 8.0, "рубящий" };
+    const std::string name = std::string(sword.GetName());
+    const std::string damageType = std::string(sword.GetDamageType());
+
+    const std::string label = std::string(sword.GetType().GetName()) + ": " + name + " (" + damageType + ")";
+    std::cout << "Конкатенация: " << label << "\n";
+    std::string full = label;
+    full += " — редкий";
+    std::cout << "+=: " << full << "\n";
+
+    const std::string word = "меч";
+    const std::size_t pos = name.find(word);
+    if (pos != std::string::npos)
+    {
+        std::cout << "find(\"" << word << "\") = " << pos << " (смещение в байтах UTF-8)\n";
+        std::cout << "substr(" << pos << ", " << word.size() << ") = «" << name.substr(pos, word.size()) << "»\n";
+    }
+    const std::string part = "рассвет";
+    const std::size_t partPos = name.find(part);
+    if (partPos != std::string::npos)
+    {
+        std::cout << "Выделено слово: «" << name.substr(partPos, part.size()) << "»\n";
+    }
+    std::cout << "Сравнение name == \"Стальной меч рассвета\": "
+              << (name == "Стальной меч рассвета" ? "истина" : "ложь") << "\n";
+    std::cout << "Сравнение name.compare(0, 16, \"Стальной\") == 0: "
+              << (name.compare(0, 16, "Стальной") == 0 ? "истина" : "ложь") << "\n";
+    std::cout << "Сравнение имени предмета с образцом: "
+              << (sword.GetName() == "Стальной меч рассвета" ? "истина" : "ложь") << "\n";
+}
+
+// Инвентарь из ЛР 3 теперь наблюдает за полиморфными предметами через weak_ptr<BaseItem>.
+void DemoInventory()
+{
+    PrintHeader("Инвентарь: полиморфные предметы через weak_ptr<BaseItem>");
+    const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+    const auto armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+    auto bag = std::make_unique<Inventory>(10.0);
+    auto sword = std::make_shared<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
+    auto shield = std::make_shared<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
+
+    if (sword->TakeFrom(*bag))
+    {
         bag->Put(sword);
-        std::cout << "Владельцев меча (use_count): " << sword.use_count() << " — инвентарь не владелец\n";
-        std::cout << "-- выход из вложенного блока: инвентарь уничтожается, предмет остаётся у владельца\n";
     }
-    std::cout << "После блока инвентаря предмет жив: " << sword->GetStatus() << "\n";
-    sword->Wear(2.0);
-    std::cout << "После блока предмет жив и работает: " << sword->GetStatus() << "\n";
-
-    std::cout << "-- предмет исчезает, пока лежит в инвентаре: weak_ptr истекает\n";
-    Inventory bag(10.0);
-    auto ghost = std::make_shared<Item>("призрак", 2.0, 3.0);
-    bag.Put(ghost);
-    ghost.reset();
-    std::cout << "Инвентарь после исчезновения последнего владельца: " << bag.GetContents() << "\n";
-}
-
-// Проверка правил предметной области: корректное действие, затем нарушение правила и отказ.
-void DemoRules()
-{
-    PrintHeader("Проверка правил: корректное действие, затем нарушение правила и отказ");
-    Inventory bag(10.0);
-    auto sword = std::make_shared<Item>("меч", 10.0, 5.0);
-    auto shield = std::make_shared<Item>("щит", 5.0, 8.0);
-
-    std::cout << "-- правило 2 (вместимость 10.0), корректное действие: меч весом 10.0 помещается в пустой инвентарь:\n";
-    if (sword->TakeFrom(bag))
+    if (shield->TakeFrom(*bag))
     {
-        bag.Put(sword);
+        bag->Put(shield);
     }
-    std::cout << "Инвентарь: " << bag.GetContents() << "\n";
+    std::cout << "В инвентаре: " << bag->GetContents() << "\n";
 
-    std::cout << "-- правило 2, нарушение: щит весом 5.0 не помещается к мечу:\n";
-    if (shield->TakeFrom(bag))
-    {
-        bag.Put(shield);
-    }
-    std::cout << "Инвентарь после отказа: " << bag.GetContents() << "\n";
+    std::shared_ptr<BaseItem> swordBase = sword;
+    std::shared_ptr<BaseItem> shieldBase = shield;
+    std::cout << "sword через BaseItem: " << swordBase->Describe() << "\n";
+    std::cout << "shield через BaseItem: " << shieldBase->Describe() << "\n";
 
-    std::cout << "-- правило 5: меч изношен на 5.0 и перешёл в состояние «сломан»:\n";
-    sword->Wear(5.0);
-    std::cout << "Состояние меча: " << sword->GetStatus() << "\n";
-
-    std::cout << "-- правило 3: сломанный меч нельзя взять:\n";
-    if (sword->TakeFrom(bag))
-    {
-        bag.Put(sword);
-    }
-    std::cout << "Инвентарь после отказа: " << bag.GetContents() << " (сломанный меч в инвентарь не попал)\n";
-
-    std::cout << "-- ремонт: правило 3 перестаёт срабатывать, меч снова можно взять:\n";
-    bag.Take(sword);
-    sword->Repair();
-    std::cout << "Состояние меча: " << sword->GetStatus() << "\n";
-    if (sword->TakeFrom(bag))
-    {
-        bag.Put(sword);
-    }
-    std::cout << "Инвентарь: " << bag.GetContents() << "\n";
-}
-
-// unique_ptr: единственный владелец; объект уничтожается при выходе из блока.
-void DemoUniquePtr()
-{
-    PrintHeader("unique_ptr: один владелец, уничтожение при выходе из блока");
-    {
-        auto sword = std::make_unique<Item>("меч", 6.0, 5.0);
-        sword->Wear(1.0);
-        std::cout << "В блоке: " << sword->GetStatus() << "\n";
-        std::cout << "-- выход из блока: unique_ptr сам освободит объект\n";
-    }
-    std::cout << "После блока предмет «меч» уничтожен (сообщение ~Item выше).\n";
-
-    std::cout << "-- передача владения через std::move:\n";
-    auto original = std::make_unique<Item>("щит", 5.0, 8.0);
-    std::unique_ptr<Item> moved = std::move(original);
-    if (!original)
-    {
-        std::cout << "original пуст: владение передано в moved\n";
-    }
-    std::cout << "moved: " << moved->GetStatus() << "\n";
-}
-
-// shared_ptr: несколько владельцев; объект уничтожается вместе с последним.
-void DemoSharedPtr()
-{
-    PrintHeader("shared_ptr: счётчик владельцев");
-    auto first = std::make_shared<Item>("меч", 6.0, 5.0);
-    std::cout << "Владельцев: " << first.use_count() << "\n";
-    {
-        std::shared_ptr<Item> second = first;
-        std::cout << "После копирования: " << first.use_count() << " (second — второй владелец)\n";
-        second->Wear(1.0);
-        std::cout << "Состояние через second: " << second->GetStatus() << "\n";
-        std::cout << "-- выход из блока: second уничтожен\n";
-    }
-    std::cout << "После уничтожения копии: " << first.use_count() << "\n";
-    first.reset();
-    std::cout << "После reset последнего владельца предмет уничтожен.\n";
-}
-
-// weak_ptr: наблюдатель; не владеет и не продлевает жизнь, перед использованием проверяют lock().
-void DemoWeakPtr()
-{
-    PrintHeader("weak_ptr: наблюдатель не продлевает жизнь объекта");
-    std::weak_ptr<Item> observer;
-    {
-        auto owner = std::make_shared<Item>("сундук", 8.0, 10.0);
-        observer = owner;
-        std::cout << "Владельцев: " << owner.use_count() << " (weak_ptr не считается)\n";
-        if (std::shared_ptr<Item> locked = observer.lock())
-        {
-            std::cout << "lock(): объект жив: " << locked->GetStatus() << "\n";
-        }
-        owner.reset();
-        if (std::shared_ptr<Item> locked = observer.lock())
-        {
-            std::cout << "lock(): объект жив: " << locked->GetStatus() << "\n";
-        }
-        else
-        {
-            std::cout << "lock(): пустой указатель — объект уничтожен\n";
-        }
-    }
-    std::cout << "После блока observer.lock() " << (observer.lock() ? "жив" : "пуст") << "\n";
-}
-
-// Динамический массив объектов: один блок памяти, объекты подряд; освобождает unique_ptr<Item[]>.
-void DemoArrayOfObjects()
-{
-    PrintHeader("Массив объектов: std::unique_ptr<Item[]>");
-    auto row = std::make_unique<Item[]>(3);
-    row[0].Wear(1.0);
-    row[1].Wear(2.0);
-    row[2].Wear(3.0);
-    for (int i = 0; i < 3; ++i)
-    {
-        std::cout << "row[" << i << "]: " << row[i].GetStatus() << "\n";
-    }
-    std::cout << "-- выход из функции: unique_ptr<Item[]> освободит массив\n";
-}
-
-// Массив объектов, созданных по отдельности: массив unique_ptr, у каждого элемента свой владелец.
-void DemoArrayOfPointers()
-{
-    PrintHeader("Массив указателей: std::unique_ptr<Item> shelf[3]");
-    std::unique_ptr<Item> shelf[3];
-    shelf[0] = std::make_unique<Item>("меч", 6.0, 5.0);
-    shelf[1] = std::make_unique<Item>("щит", 5.0, 8.0);
-    shelf[2] = std::make_unique<Item>("сундук", 8.0, 10.0);
-    for (int i = 0; i < 3; ++i)
-    {
-        std::cout << "shelf[" << i << "]: " << shelf[i]->GetStatus() << "\n";
-    }
-    std::cout << "-- выход из функции: элементы массива уничтожаются в обратном порядке\n";
+    sword->Wear(1.0);
+    std::cout << "После износа: " << sword->GetStatus() << "\n";
+    bag->Take(sword);
+    std::cout << "После изъятия меча: " << bag->GetContents() << "\n";
 }
 
 } // namespace
 
 int main()
 {
-    DemoComposition();
-    DemoAggregationLifetime();
-    DemoRules();
-    DemoUniquePtr();
-    DemoSharedPtr();
-    DemoWeakPtr();
-    DemoArrayOfObjects();
-    DemoArrayOfPointers();
+    DemoHierarchy();
+    DemoVirtualDestructor();
+    DemoConstructors();
+    DemoCopyAndClone();
+    DemoAssignmentAndThis();
+    DemoStrings();
+    DemoInventory();
     return 0;
 }

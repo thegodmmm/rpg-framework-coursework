@@ -10,7 +10,7 @@
 namespace rpg
 {
 
-class Item;
+class BaseItem;
 
 // Инвентарь персонажа: наблюдает за предметами, которые созданы вне инвентаря (std::weak_ptr).
 // Предметы — агрегированные части: инвентарь не создаёт их, не владеет ими и не уничтожает.
@@ -33,13 +33,13 @@ public:
     [[nodiscard]] double GetTotalWeight() const;
 
     // Проверка правила 2: суммарный вес после добавления не больше вместимости
-    [[nodiscard]] bool CanPut(const Item& item) const;
+    [[nodiscard]] bool CanPut(const BaseItem& item) const;
 
     // Положить предмет: false — если предмет пуст, уже лежит здесь или не хватает вместимости
-    bool Put(const std::shared_ptr<Item>& item);
+    bool Put(const std::shared_ptr<BaseItem>& item);
 
     // Изъять предмет: false — если предмета нет в инвентаре
-    bool Take(const std::shared_ptr<Item>& item);
+    bool Take(const std::shared_ptr<BaseItem>& item);
 
     // Названия лежащих предметов в виде строки «меч, щит (вес 11.0)»
     [[nodiscard]] std::string GetContents() const;
@@ -50,7 +50,7 @@ private:
 
     double m_capacity{ 0.0 };
     std::size_t m_itemCount{ 0 };
-    std::weak_ptr<Item> m_items[kMaxItems]{};
+    std::weak_ptr<BaseItem> m_items[kMaxItems]{};
 };
 
 } // namespace rpg

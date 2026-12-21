@@ -22,6 +22,10 @@ public:
     static constexpr std::size_t kMaxProperties = 8;
 
     EntityType(std::string_view name, std::string_view kind);
+    EntityType(const EntityType& other);
+    EntityType& operator=(const EntityType& other);
+    EntityType(EntityType&& other) noexcept;
+    EntityType& operator=(EntityType&& other) noexcept;
     EntityType()  = delete;
     ~EntityType();
 
