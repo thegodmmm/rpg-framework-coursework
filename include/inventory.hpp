@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
 namespace rpg
@@ -11,8 +12,8 @@ namespace rpg
 
 class Item;
 
-// Инвентарь персонажа: хранит ссылки на предметы, которые созданы вне инвентаря.
-// Предметы — агрегированные части: инвентарь не создаёт их и не уничтожает.
+// Инвентарь персонажа: наблюдает за предметами, которые созданы вне инвентаря (std::weak_ptr).
+// Предметы — агрегированные части: инвентарь не создаёт их, не владеет ими и не уничтожает.
 class Inventory
 {
 public:
@@ -27,29 +28,29 @@ public:
         return m_capacity;
     }
 
-    [[nodiscard]] std::size_t GetItemCount() const
-    {
-        return m_itemCount;
-    }
+    [[nodiscard]] std::size_t GetItemCount() const;
 
     [[nodiscard]] double GetTotalWeight() const;
 
     // Проверка правила 2: суммарный вес после добавления не больше вместимости
     [[nodiscard]] bool CanPut(const Item& item) const;
 
-    // Положить предмет: false — если предмет null, уже лежит здесь или не хватает вместимости
-    bool Put(Item* item);
+    // Положить предмет: false — если предмет пуст, уже лежит здесь или не хватает вместимости
+    bool Put(const std::shared_ptr<Item>& item);
 
     // Изъять предмет: false — если предмета нет в инвентаре
-    bool Take(Item* item);
+    bool Take(const std::shared_ptr<Item>& item);
 
-    // Названия лежащих предметов в виде строки «меч, щит»
+    // Названия лежащих предметов в виде строки «меч, щит (вес 11.0)»
     [[nodiscard]] std::string GetContents() const;
 
 private:
+    // Убрать записи о предметах, которые уже уничтожены их владельцами
+    void PruneExpired();
+
     double m_capacity{ 0.0 };
     std::size_t m_itemCount{ 0 };
-    Item* m_items[kMaxItems]{};
+    std::weak_ptr<Item> m_items[kMaxItems]{};
 };
 
 } // namespace rpg

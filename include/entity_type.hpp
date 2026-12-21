@@ -6,6 +6,7 @@
 #include "property.hpp"
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -14,6 +15,7 @@ namespace rpg
 
 // Тип сущности: шаблон, из которого создаются экземпляры (персонаж, предмет, локация).
 // Свойства — части типа (композиция): без типа свойство не существует.
+// Тип — единственный владелец свойств (std::unique_ptr).
 class EntityType
 {
 public:
@@ -45,6 +47,7 @@ public:
         return m_propertyCount;
     }
 
+    // Наблюдатель: владение остаётся у типа, указатель не сохраняется
     [[nodiscard]] const Property* FindProperty(std::string_view name) const;
 
     // Создать значение свойства по умолчанию и проверить его диапазон
@@ -54,7 +57,7 @@ private:
     std::string m_name{};
     std::string m_kind{};
     std::size_t m_propertyCount{ 0 };
-    Property* m_properties[kMaxProperties]{};
+    std::unique_ptr<Property> m_properties[kMaxProperties]{};
 };
 
 } // namespace rpg
