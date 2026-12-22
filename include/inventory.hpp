@@ -21,7 +21,7 @@ public:
 
     explicit Inventory(double capacity);
     Inventory()  = delete;
-    ~Inventory();
+    ~Inventory() noexcept;
 
     [[nodiscard]] double GetCapacity() const
     {
@@ -35,11 +35,11 @@ public:
     // Проверка правила 2: суммарный вес после добавления не больше вместимости
     [[nodiscard]] bool CanPut(const BaseItem& item) const;
 
-    // Положить предмет: false — если предмет пуст, уже лежит здесь или не хватает вместимости
-    bool Put(const std::shared_ptr<BaseItem>& item);
+    // Положить предмет; пустой указатель, дубликат, предел или нехватка вместимости — исключение
+    void Put(const std::shared_ptr<BaseItem>& item);
 
-    // Изъять предмет: false — если предмета нет в инвентаре
-    bool Take(const std::shared_ptr<BaseItem>& item);
+    // Изъять предмет; если предмета нет в инвентаре — исключение
+    void Take(const std::shared_ptr<BaseItem>& item);
 
     // Названия лежащих предметов в виде строки «меч, щит (вес 11.0)»
     [[nodiscard]] std::string GetContents() const;

@@ -5,6 +5,8 @@ lab03
 lab03.exe
 lab04
 lab04.exe
+lab05
+lab05.exe
 *.o
 *.obj
 build/

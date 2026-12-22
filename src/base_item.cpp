@@ -3,11 +3,13 @@
 //
 #include "base_item.hpp"
 
+#include "exceptions.hpp"
 #include "inventory.hpp"
 
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <string>
 #include <utility>
 
 namespace rpg
@@ -35,19 +37,27 @@ BaseItem::BaseItem(std::string_view name, double weight, double strengthLimit, s
     , m_weight{ weight }
     , m_strength{ strengthLimit }
     , m_strengthLimit{ strengthLimit }
-    , m_type{ type ? std::move(type) : std::make_shared<EntityType>("Предмет", "предмет") }
+    , m_type{ std::move(type) }
 {
+    if (m_name.empty())
+    {
+        throw InvalidItemError("BaseItem: имя предмета не может быть пустым.");
+    }
+    if (!m_type)
+    {
+        throw InvalidItemError("BaseItem «" + m_name + "»: не передан тип предмета.");
+    }
     if (m_weight < 0.0)
     {
-        std::cout << "[Ошибка] BaseItem «" << m_name << "»: вес " << m_weight << " отрицательный, принят 0.\n";
-        m_weight = 0.0;
+        std::ostringstream out;
+        out << "BaseItem «" << m_name << "»: вес " << m_weight << " не может быть отрицательным.";
+        throw InvalidItemError(out.str());
     }
     if (m_strengthLimit <= 0.0)
     {
-        std::cout << "[Ошибка] BaseItem «" << m_name << "»: предел прочности " << m_strengthLimit
-                  << " должен быть больше 0, принят " << kDefaultStrengthLimit << ".\n";
-        m_strengthLimit = kDefaultStrengthLimit;
-        m_strength = kDefaultStrengthLimit;
+        std::ostringstream out;
+        out << "BaseItem «" << m_name << "»: предел прочности " << m_strengthLimit << " должен быть больше 0.";
+        throw InvalidItemError(out.str());
     }
     std::cout << "BaseItem: создан предмет «" << m_name << "» (инв. № " << m_inventoryNumber << ", вес " << m_weight
               << ", прочность " << m_strength << "/" << m_strengthLimit << ", тип «" << m_type->GetName()
@@ -145,7 +155,7 @@ BaseItem& BaseItem::operator=(BaseItem&& other) noexcept
     return *this;
 }
 
-BaseItem::~BaseItem()
+BaseItem::~BaseItem() noexcept
 {
     std::cout << "~BaseItem: предмет «" << m_name << "» уничтожен" << (m_broken ? " (сломан)." : ".") << "\n";
 }
@@ -154,6 +164,11 @@ std::string BaseItem::Header() const
 {
     const std::string typeName = m_type ? std::string(m_type->GetName()) : std::string("нет типа");
     return "«" + m_name + "» [инв. № " + std::to_string(m_inventoryNumber) + ", тип «" + typeName + "»]";
+}
+
+std::string BaseItem::GetCategory() const
+{
+    return "предмет";
 }
 
 std::string BaseItem::Describe() const
@@ -165,46 +180,44 @@ std::string BaseItem::Describe() const
     return out.str();
 }
 
-bool BaseItem::AddTypeProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
+void BaseItem::AddTypeProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
                                double maximum)
 {
     if (!m_type)
     {
-        std::cout << "[Отказ] BaseItem «" << m_name << "»: у предмета нет типа.\n";
-        return false;
+        throw InvalidItemError("BaseItem «" + m_name + "»: у предмета нет типа.");
     }
-    return m_type->AddProperty(name, unit, defaultValue, minimum, maximum);
+    m_type->AddProperty(name, unit, defaultValue, minimum, maximum);
 }
 
-bool BaseItem::TakeFrom(const Inventory& inventory) const
+void BaseItem::TakeFrom(const Inventory& inventory) const
 {
     if (m_broken)
     {
-        std::cout << "[Отказ] BaseItem «" << m_name << "» сломан, его нельзя взять (правило 3).\n";
-        return false;
+        throw ItemBrokenError("BaseItem «" + m_name + "» сломан, его нельзя взять (правило 3).");
     }
     // this передаётся другому объекту: инвентарь проверяет именно текущий предмет
-    if (inventory.CanPut(*this))
+    if (!inventory.CanPut(*this))
     {
-        std::cout << "BaseItem: предмет «" << m_name << "» (вес " << m_weight << ") помещается в инвентарь.\n";
-        return true;
+        std::ostringstream out;
+        out << std::fixed << std::setprecision(1);
+        out << "BaseItem «" << m_name << "» (вес " << m_weight << ") не помещается в инвентарь (правило 2).";
+        throw InventoryOverflowError(out.str());
     }
-    std::cout << "[Отказ] BaseItem «" << m_name << "» (вес " << m_weight
-              << ") не помещается в инвентарь (правило 2).\n";
-    return false;
+    std::cout << "BaseItem: предмет «" << m_name << "» (вес " << m_weight << ") помещается в инвентарь.\n";
 }
 
-bool BaseItem::Wear(double amount)
+void BaseItem::Wear(double amount)
 {
     if (m_broken)
     {
-        std::cout << "[Отказ] BaseItem «" << m_name << "» уже сломан.\n";
-        return false;
+        throw ItemBrokenError("BaseItem «" + m_name + "» уже сломан.");
     }
     if (amount <= 0.0)
     {
-        std::cout << "[Отказ] BaseItem «" << m_name << "»: износ должен быть больше 0.\n";
-        return false;
+        std::ostringstream out;
+        out << "BaseItem «" << m_name << "»: износ " << amount << " должен быть больше 0.";
+        throw InvalidItemError(out.str());
     }
     const double oldStrength = m_strength;
     m_strength -= amount;
@@ -220,21 +233,18 @@ bool BaseItem::Wear(double amount)
         std::cout << "BaseItem: предмет «" << m_name << "» изношен на " << amount << ", прочность " << oldStrength
                   << " -> " << m_strength << ".\n";
     }
-    return true;
 }
 
-bool BaseItem::Repair()
+void BaseItem::Repair()
 {
     if (!m_broken)
     {
-        std::cout << "[Отказ] BaseItem «" << m_name << "» не сломан, ремонт не нужен.\n";
-        return false;
+        throw InvalidItemError("BaseItem «" + m_name + "» не сломан, ремонт не нужен.");
     }
     m_broken = false;
     m_strength = m_strengthLimit;
     std::cout << "BaseItem: предмет «" << m_name << "» отремонтирован, прочность " << m_strength << "/"
               << m_strengthLimit << ", состояние «цел».\n";
-    return true;
 }
 
 std::string BaseItem::GetStatus() const

@@ -27,7 +27,7 @@ public:
     EntityType(EntityType&& other) noexcept;
     EntityType& operator=(EntityType&& other) noexcept;
     EntityType()  = delete;
-    ~EntityType();
+    ~EntityType() noexcept;
 
     [[nodiscard]] std::string_view GetName() const
     {
@@ -39,12 +39,12 @@ public:
         return m_kind;
     }
 
-    // Добавить свойство по описанию; false — если превышен предел свойств или описание некорректно
-    bool AddProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
+    // Добавить свойство по описанию; нарушение правила (предел, дубликат, диапазон) — исключение
+    void AddProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
                      double maximum);
 
     // Добавить свойство, передав уже созданный объект (копия становится частью типа)
-    bool AddProperty(const Property& property);
+    void AddProperty(const Property& property);
 
     [[nodiscard]] std::size_t GetPropertyCount() const
     {
@@ -54,8 +54,8 @@ public:
     // Наблюдатель: владение остаётся у типа, указатель не сохраняется
     [[nodiscard]] const Property* FindProperty(std::string_view name) const;
 
-    // Создать значение свойства по умолчанию и проверить его диапазон
-    [[nodiscard]] bool MakeDefaultValue(std::string_view name, double& outValue) const;
+    // Значение свойства по умолчанию; если свойства нет — исключение
+    [[nodiscard]] double MakeDefaultValue(std::string_view name) const;
 
 private:
     std::string m_name{};

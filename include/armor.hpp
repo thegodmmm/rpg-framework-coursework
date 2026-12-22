@@ -4,6 +4,7 @@
 #pragma once
 
 #include "base_item.hpp"
+#include "equippable.hpp"
 
 #include <memory>
 #include <string>
@@ -13,7 +14,8 @@ namespace rpg
 {
 
 // Броня — наследник BaseItem с защитой и слотом экипировки.
-class Armor : public BaseItem
+// Множественное наследование: BaseItem (состояние и поведение предмета) и IEquippable (контракт).
+class Armor : public BaseItem, public IEquippable
 {
 public:
     Armor();
@@ -24,7 +26,7 @@ public:
     Armor(Armor&& other) noexcept;
     Armor& operator=(const Armor& other);
     Armor& operator=(Armor&& other) noexcept;
-    ~Armor() override;
+    ~Armor() noexcept override;
 
     [[nodiscard]] double GetDefense() const
     {
@@ -36,6 +38,15 @@ public:
         return m_slot;
     }
 
+    // Невиртуальный метод: скрывает BaseItem::GetCategory() — раннее связывание
+    [[nodiscard]] std::string GetCategory() const;
+
+    // Контракт IEquippable
+    [[nodiscard]] std::string_view GetEquipmentSlot() const override;
+    void Equip(std::string_view owner) override;
+    void Unequip() override;
+    [[nodiscard]] bool IsEquipped() const override;
+
     // final у метода: дальше переопределять силу брони нельзя
     [[nodiscard]] double GetPower() const final;
     [[nodiscard]] std::string Describe() const override;
@@ -45,6 +56,8 @@ public:
 private:
     double m_defense{ 0.0 };
     std::string m_slot{};
+    bool m_equipped{ false };
+    std::string m_owner{};
 };
 
 } // namespace rpg
