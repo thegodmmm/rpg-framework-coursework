@@ -1,10 +1,11 @@
-namespace Rpg.Lab04;
+namespace Rpg.Lab05;
 
 /// <summary>
 /// Абстрактная единица предмета: общее состояние (имя, вес, прочность, инвентарный номер, тип)
-/// и поведение. Наследники — Weapon и Armor; создать объект BaseItem напрямую нельзя.
+/// и поведение. Наследники — Weapon, Armor и QuestItem; создать объект BaseItem напрямую нельзя.
+/// Реализует IComparable&lt;BaseItem&gt;: стандартный интерфейс упорядочивания по имени.
 /// </summary>
-public abstract class BaseItem
+public abstract class BaseItem : IComparable<BaseItem>
 {
     public const double DefaultWeight = 1.0;
     private const string DefaultName = "предмет";
@@ -22,27 +23,31 @@ public abstract class BaseItem
     // protected: конструктор доступен только наследникам
     protected BaseItem(string name, double weight, double strengthLimit, EntityType type)
     {
+        if (string.IsNullOrEmpty(name))
+        {
+            throw new InvalidItemException("BaseItem: имя предмета не может быть пустым.");
+        }
+
+        ArgumentNullException.ThrowIfNull(type);
+
+        if (weight < 0.0)
+        {
+            throw new InvalidItemException(FormattableString.Invariant(
+                $"BaseItem «{name}»: вес {weight} не может быть отрицательным."));
+        }
+
+        if (strengthLimit <= 0.0)
+        {
+            throw new InvalidItemException(FormattableString.Invariant(
+                $"BaseItem «{name}»: предел прочности {strengthLimit} должен быть больше 0."));
+        }
+
         _inventoryNumber = NextInventoryNumber();
-        this._name = name;
+        _name = name;
         _weight = weight;
         _strengthLimit = strengthLimit;
         _strength = strengthLimit;
-        _type = type ?? throw new ArgumentNullException(nameof(type));
-
-        if (_weight < 0.0)
-        {
-            Console.WriteLine(FormattableString.Invariant(
-                $"[Ошибка] BaseItem «{_name}»: вес {_weight} отрицательный, принят 0."));
-            _weight = 0.0;
-        }
-
-        if (_strengthLimit <= 0.0)
-        {
-            Console.WriteLine(FormattableString.Invariant(
-                $"[Ошибка] BaseItem «{_name}»: предел прочности {_strengthLimit} должен быть больше 0, принят {DefaultStrengthLimit}."));
-            _strengthLimit = DefaultStrengthLimit;
-            _strength = DefaultStrengthLimit;
-        }
+        _type = type;
 
         Console.WriteLine(FormattableString.Invariant(
             $"BaseItem: создан предмет «{_name}» (инв. № {_inventoryNumber}, вес {_weight}, прочность {_strength}/{_strengthLimit}, тип «{_type.Name}», цел)."));
@@ -83,8 +88,13 @@ public abstract class BaseItem
     public bool IsBroken => _broken;
     public EntityType Type => _type;
 
-    // Изменить тип предмета: у поверхностной копии он общий, у глубокой — собственный.
-    public bool AddTypeProperty(string name, string unit, double defaultValue, double minimum, double maximum) =>
+    // Невиртуальный метод: наследники скрывают его словом new, поэтому вызов через
+    // ссылку BaseItem выбирается при компиляции (раннее связывание).
+    public string Category() => "предмет";
+
+    // Изменить тип предмета: у поверхностной копии он общий, у глубокой — собственный;
+    // нарушение правил типа (предел, дубликат, диапазон) — исключение.
+    public void AddTypeProperty(string name, string unit, double defaultValue, double minimum, double maximum) =>
         _type.AddProperty(name, unit, defaultValue, minimum, maximum);
 
     // Сила предмета: у оружия — урон, у брони — защита.
@@ -108,42 +118,40 @@ public abstract class BaseItem
     // protected: общая часть описания нужна наследникам, но не внешнему коду.
     protected string Header() => $"«{_name}» [инв. № {_inventoryNumber}, тип «{_type.Name}»]";
 
-    // Взять предмет: this передаётся другому объекту — инвентарь проверяет текущий предмет.
-    public bool TakeFrom(Inventory inventory)
+    // Взять предмет: сломанный предмет или нехватка вместимости — исключение.
+    // this передаётся другому объекту — инвентарь проверяет именно текущий предмет.
+    public void TakeFrom(Inventory inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
 
         if (_broken)
         {
-            Console.WriteLine($"[Отказ] BaseItem «{_name}» сломан, его нельзя взять (правило 3).");
-            return false;
+            throw new ItemBrokenException($"BaseItem «{_name}» сломан, его нельзя взять (правило 3).");
         }
 
-        if (inventory.CanPut(this))
+        if (!inventory.CanPut(this))
         {
-            Console.WriteLine(FormattableString.Invariant(
-                $"BaseItem: предмет «{_name}» (вес {_weight}) помещается в инвентарь."));
-            return true;
+            throw new InventoryOverflowException(FormattableString.Invariant(
+                $"BaseItem «{_name}» (вес {_weight}) не помещается в инвентарь (правило 2)."));
         }
 
         Console.WriteLine(FormattableString.Invariant(
-            $"[Отказ] BaseItem «{_name}» (вес {_weight}) не помещается в инвентарь (правило 2)."));
-        return false;
+            $"BaseItem: предмет «{_name}» (вес {_weight}) помещается в инвентарь."));
     }
 
     // Износить предмет на прочность: при исчерпании прочности предмет ломается (правило 5).
-    public bool Wear(double amount)
+    // Сломанный предмет или неположительный износ — исключение.
+    public void Wear(double amount)
     {
         if (_broken)
         {
-            Console.WriteLine($"[Отказ] BaseItem «{_name}» уже сломан.");
-            return false;
+            throw new ItemBrokenException($"BaseItem «{_name}» уже сломан.");
         }
 
         if (amount <= 0.0)
         {
-            Console.WriteLine($"[Отказ] BaseItem «{_name}»: износ должен быть больше 0.");
-            return false;
+            throw new InvalidItemException(FormattableString.Invariant(
+                $"BaseItem «{_name}»: износ {amount} должен быть больше 0."));
         }
 
         double oldStrength = _strength;
@@ -160,24 +168,33 @@ public abstract class BaseItem
             Console.WriteLine(FormattableString.Invariant(
                 $"BaseItem: предмет «{_name}» изношен на {amount}, прочность {oldStrength} -> {_strength}."));
         }
-
-        return true;
     }
 
     // Починить предмет: прочность восстанавливается до предела, состояние «сломан» снимается.
-    public bool Repair()
+    // Попытка починить целый предмет — исключение.
+    public void Repair()
     {
         if (!_broken)
         {
-            Console.WriteLine($"[Отказ] BaseItem «{_name}» не сломан, ремонт не нужен.");
-            return false;
+            throw new InvalidItemException($"BaseItem «{_name}» не сломан, ремонт не нужен.");
         }
 
         _broken = false;
         _strength = _strengthLimit;
         Console.WriteLine(FormattableString.Invariant(
             $"BaseItem: предмет «{_name}» отремонтирован, прочность {_strength}/{_strengthLimit}, состояние «цел»."));
-        return true;
+    }
+
+    // Стандартный интерфейс IComparable<BaseItem>: упорядочивание по имени.
+    // Отрицательное число — этот предмет меньше, 0 — равны, положительное — больше.
+    public int CompareTo(BaseItem? other)
+    {
+        if (other is null)
+        {
+            return 1;
+        }
+
+        return string.Compare(Name, other.Name, StringComparison.CurrentCulture);
     }
 
     // Сравнение по содержимому: инвентарный номер не учитывается, наследники добавляют свои поля.
