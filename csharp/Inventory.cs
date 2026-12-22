@@ -1,4 +1,4 @@
-namespace Rpg.Lab03;
+namespace Rpg.Lab04;
 
 /// <summary>
 /// Инвентарь персонажа: хранит ссылки на предметы, которые созданы вне инвентаря.
@@ -9,7 +9,7 @@ public class Inventory
     public const int MaxItems = 16;
 
     private readonly double _capacity;
-    private readonly List<Item> _items = new();
+    private readonly List<BaseItem> _items = new();
 
     public Inventory(double capacity)
     {
@@ -33,7 +33,7 @@ public class Inventory
         get
         {
             double total = 0.0;
-            foreach (Item item in _items)
+            foreach (BaseItem item in _items)
             {
                 total += item.Weight;
             }
@@ -43,10 +43,10 @@ public class Inventory
     }
 
     // Проверка правила 2: суммарный вес после добавления не больше вместимости.
-    public bool CanPut(Item item) => TotalWeight + item.Weight <= _capacity;
+    public bool CanPut(BaseItem item) => TotalWeight + item.Weight <= _capacity;
 
     // Положить предмет: false — если предмет null, уже лежит здесь или не хватает вместимости.
-    public bool Put(Item? item)
+    public bool Put(BaseItem? item)
     {
         if (item is null)
         {
@@ -80,7 +80,7 @@ public class Inventory
     }
 
     // Изъять предмет: false — если предмета нет в инвентаре.
-    public bool Take(Item? item)
+    public bool Take(BaseItem? item)
     {
         if (item is null || !_items.Remove(item))
         {
