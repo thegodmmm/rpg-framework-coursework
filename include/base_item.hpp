@@ -1,0 +1,126 @@
+//
+// ФАЙЛ base_item.hpp
+//
+#pragma once
+
+#include "entity_type.hpp"
+
+#include <memory>
+#include <string>
+#include <string_view>
+
+namespace rpg
+{
+
+class Inventory;
+
+// Метка конструкторов поверхностной копии: новый объект делит вложенный тип с оригиналом.
+struct ShallowCopyTag
+{
+};
+
+// Абстрактная единица предмета: общее состояние (имя, вес, прочность, тип) и поведение.
+// Наследники — Weapon и Armor; создать объект BaseItem напрямую нельзя.
+class BaseItem
+{
+public:
+    static constexpr double kDefaultWeight = 1.0;
+
+    // Статический счётчик: следующий инвентарный номер для новой единицы
+    static int NextInventoryNumber();
+
+    // Сколько номеров уже выдано (без изменения счётчика)
+    [[nodiscard]] static int GetIssuedNumberCount();
+
+    virtual ~BaseItem();
+
+    [[nodiscard]] int GetInventoryNumber() const
+    {
+        return m_inventoryNumber;
+    }
+
+    [[nodiscard]] std::string_view GetName() const
+    {
+        return m_name;
+    }
+
+    [[nodiscard]] double GetWeight() const
+    {
+        return m_weight;
+    }
+
+    [[nodiscard]] double GetStrength() const
+    {
+        return m_strength;
+    }
+
+    [[nodiscard]] double GetStrengthLimit() const
+    {
+        return m_strengthLimit;
+    }
+
+    [[nodiscard]] bool IsBroken() const
+    {
+        return m_broken;
+    }
+
+    [[nodiscard]] const EntityType& GetType() const
+    {
+        return *m_type;
+    }
+
+    // Изменить тип предмета: у поверхностной копии он общий, у глубокой — собственный
+    bool AddTypeProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
+                         double maximum);
+
+    // Сила предмета: у оружия — урон, у брони — защита
+    [[nodiscard]] virtual double GetPower() const = 0;
+
+    // Описание предмета; наследник может дополнить или полностью заменить его
+    [[nodiscard]] virtual std::string Describe() const;
+
+    // Глубокая копия: собственный экземпляр вложенного типа
+    [[nodiscard]] virtual std::unique_ptr<BaseItem> Clone() const = 0;
+
+    // Поверхностная копия: общий вложенный тип (std::shared_ptr)
+    [[nodiscard]] virtual std::unique_ptr<BaseItem> ShallowCopy() const = 0;
+
+    // Взять предмет: предмет должен быть цел и помещаться в инвентарь персонажа
+    [[nodiscard]] bool TakeFrom(const Inventory& inventory) const;
+
+    // Износить предмет на прочность: при исчерпании прочности предмет ломается
+    bool Wear(double amount);
+
+    // Починить предмет: прочность восстанавливается до предела, состояние «сломан» снимается
+    bool Repair();
+
+    // Строка состояния: «меч (вес 6.0, прочность 5.0/5.0, цел)»
+    [[nodiscard]] std::string GetStatus() const;
+
+protected:
+    BaseItem();
+    BaseItem(std::string_view name, double weight, double strengthLimit, std::shared_ptr<EntityType> type);
+    BaseItem(const BaseItem& other);                     // глубокая копия
+    BaseItem(const BaseItem& other, ShallowCopyTag tag); // поверхностная копия
+    BaseItem(BaseItem&& other) noexcept;
+    BaseItem& operator=(const BaseItem& other);          // глубокое присваивание
+    BaseItem& operator=(BaseItem&& other) noexcept;
+
+    // Общая часть описания: нужна наследникам, но не внешнему коду
+    [[nodiscard]] std::string Header() const;
+
+private:
+    static constexpr auto kDefaultName = "предмет";
+    static constexpr double kDefaultStrengthLimit = 5.0;
+    inline static int m_lastNumber{ 0 };
+
+    int m_inventoryNumber{ 0 };
+    std::string m_name{};
+    double m_weight{ 0.0 };
+    double m_strength{ 0.0 };
+    double m_strengthLimit{ 0.0 };
+    bool m_broken{ false };
+    std::shared_ptr<EntityType> m_type{};
+};
+
+} // namespace rpg

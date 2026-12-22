@@ -4,6 +4,7 @@
 #include "entity_type.hpp"
 
 #include <iostream>
+#include <utility>
 
 namespace rpg
 {
@@ -13,6 +14,75 @@ EntityType::EntityType(std::string_view name, std::string_view kind)
     , m_kind{ kind }
 {
     std::cout << "EntityType: создан тип «" << m_name << "» (" << m_kind << ").\n";
+}
+
+// Глубокая копия: каждое свойство создаётся заново, у копии типа свои экземпляры Property.
+EntityType::EntityType(const EntityType& other)
+    : m_name{ other.m_name }
+    , m_kind{ other.m_kind }
+    , m_propertyCount{ other.m_propertyCount }
+{
+    for (std::size_t i = 0; i < m_propertyCount; ++i)
+    {
+        m_properties[i] = std::make_unique<Property>(*other.m_properties[i]);
+    }
+    std::cout << "EntityType(копия): тип «" << m_name << "» скопирован глубоко (" << m_propertyCount << " свойств).\n";
+}
+
+EntityType& EntityType::operator=(const EntityType& other)
+{
+    if (this == &other)
+    {
+        return *this;
+    }
+    for (std::size_t i = 0; i < m_propertyCount; ++i)
+    {
+        m_properties[i].reset();
+    }
+    m_name = other.m_name;
+    m_kind = other.m_kind;
+    m_propertyCount = other.m_propertyCount;
+    for (std::size_t i = 0; i < m_propertyCount; ++i)
+    {
+        m_properties[i] = std::make_unique<Property>(*other.m_properties[i]);
+    }
+    std::cout << "EntityType::operator=: тип «" << m_name << "» скопирован глубоко.\n";
+    return *this;
+}
+
+EntityType::EntityType(EntityType&& other) noexcept
+    : m_name{ std::move(other.m_name) }
+    , m_kind{ std::move(other.m_kind) }
+    , m_propertyCount{ other.m_propertyCount }
+{
+    for (std::size_t i = 0; i < m_propertyCount; ++i)
+    {
+        m_properties[i] = std::move(other.m_properties[i]);
+    }
+    other.m_propertyCount = 0;
+    std::cout << "EntityType(перемещение): тип «" << m_name << "» перемещён.\n";
+}
+
+EntityType& EntityType::operator=(EntityType&& other) noexcept
+{
+    if (this == &other)
+    {
+        return *this;
+    }
+    for (std::size_t i = 0; i < m_propertyCount; ++i)
+    {
+        m_properties[i].reset();
+    }
+    m_name = std::move(other.m_name);
+    m_kind = std::move(other.m_kind);
+    m_propertyCount = other.m_propertyCount;
+    for (std::size_t i = 0; i < m_propertyCount; ++i)
+    {
+        m_properties[i] = std::move(other.m_properties[i]);
+    }
+    other.m_propertyCount = 0;
+    std::cout << "EntityType::operator=(перемещение): тип «" << m_name << "» перемещён.\n";
+    return *this;
 }
 
 EntityType::~EntityType()

@@ -3,7 +3,7 @@
 //
 #include "inventory.hpp"
 
-#include "item.hpp"
+#include "base_item.hpp"
 
 #include <iomanip>
 #include <iostream>
@@ -54,7 +54,7 @@ double Inventory::GetTotalWeight() const
     double total = 0.0;
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
-        if (std::shared_ptr<Item> item = m_items[i].lock())
+        if (std::shared_ptr<BaseItem> item = m_items[i].lock())
         {
             total += item->GetWeight();
         }
@@ -75,12 +75,12 @@ std::size_t Inventory::GetItemCount() const
     return count;
 }
 
-bool Inventory::CanPut(const Item& item) const
+bool Inventory::CanPut(const BaseItem& item) const
 {
     return GetTotalWeight() + item.GetWeight() <= m_capacity;
 }
 
-bool Inventory::Put(const std::shared_ptr<Item>& item)
+bool Inventory::Put(const std::shared_ptr<BaseItem>& item)
 {
     if (!item)
     {
@@ -115,7 +115,7 @@ bool Inventory::Put(const std::shared_ptr<Item>& item)
     return true;
 }
 
-bool Inventory::Take(const std::shared_ptr<Item>& item)
+bool Inventory::Take(const std::shared_ptr<BaseItem>& item)
 {
     if (!item)
     {
@@ -149,7 +149,7 @@ std::string Inventory::GetContents() const
     bool hasItems = false;
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
-        if (std::shared_ptr<Item> item = m_items[i].lock())
+        if (std::shared_ptr<BaseItem> item = m_items[i].lock())
         {
             if (hasItems)
             {
