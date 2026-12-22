@@ -1,8 +1,6 @@
 using System.Text;
-using static System.Math;
-using ItemCatalog = System.Collections.Generic.Dictionary<string, Rpg.Lab04.BaseItem>;
 
-namespace Rpg.Lab04;
+namespace Rpg.Lab05;
 
 internal static class Program
 {
@@ -12,14 +10,15 @@ internal static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
 
-        DemoHierarchy();
-        DemoConstructorsAndCopies();
-        DemoEquality();
-        DemoStrings();
-        DemoStaticAndThis();
+        DemoInterface();
+        DemoBinding();
+        DemoTypeChecks();
+        DemoComparable();
+        DemoConfiguration();
+        DemoExceptions();
     }
 
-    // Тип предмета с одним свойством: общий для демонстрации наследования и копирования.
+    // Тип предмета с одним свойством: общий для всех демонстраций.
     private static EntityType MakeType(string name, string propertyName, double defaultValue, double minimum, double maximum)
     {
         var type = new EntityType(name, "предмет");
@@ -27,155 +26,224 @@ internal static class Program
         return type;
     }
 
-    // Массив BaseItem[]: разные наследники, работа через ссылку на базовый класс.
-    private static void DemoHierarchy()
+    // Защищённый блок с полной цепочкой обработчиков от частных типов к общему
+    // и блоком finally, который выполняется при любом исходе.
+    private static void RunGuarded(string label, Action action)
     {
-        PrintHeader("Иерархия: массив BaseItem[] и вызовы через базовый класс");
+        Console.WriteLine($"-- {label}:");
+        try
+        {
+            action();
+            Console.WriteLine("   результат: действие выполнено успешно");
+        }
+        catch (InventoryOverflowException error)
+        {
+            Console.WriteLine($"   catch (InventoryOverflowException): {error.Message}");
+            Console.WriteLine("   обработчик: предмет оставлен у торговца");
+        }
+        catch (InventoryException error)
+        {
+            Console.WriteLine($"   catch (InventoryException): {error.Message}");
+            Console.WriteLine("   обработчик: повторная операция пропущена");
+        }
+        catch (ItemBrokenException error)
+        {
+            Console.WriteLine($"   catch (ItemBrokenException): {error.Message}");
+            Console.WriteLine("   обработчик: предмет отправлен в ремонт");
+        }
+        catch (EquipmentException error)
+        {
+            Console.WriteLine($"   catch (EquipmentException): {error.Message}");
+            Console.WriteLine("   обработчик: экипировка не изменена");
+        }
+        catch (InvalidItemException error)
+        {
+            Console.WriteLine($"   catch (InvalidItemException): {error.Message}");
+            Console.WriteLine("   обработчик: неверные данные отклонены");
+        }
+        catch (Exception error)
+        {
+            Console.WriteLine($"   catch (Exception): {error.Message}");
+            Console.WriteLine("   обработчик: непредвиденная ошибка, работа продолжена");
+        }
+        finally
+        {
+            Console.WriteLine("   finally: выполняется при любом исходе — и после успеха, и после исключения");
+        }
+    }
+
+    // 1. Интерфейс IEquippable и множественное наследование.
+    private static void DemoInterface()
+    {
+        PrintHeader("1. Интерфейс IEquippable и множественное наследование");
         EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
         EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+        EntityType questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
+
+        var sword = new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
+        var shield = new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
+        var key = new QuestItem("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота");
+
+        Console.WriteLine("class Weapon : BaseItem, IEquippable");
+        Console.WriteLine("class Armor : BaseItem, IEquippable");
+        Console.WriteLine("class QuestItem : BaseItem  (IEquippable не реализует)");
+        Console.WriteLine("Один объект Weapon одновременно является BaseItem и IEquippable:");
+        Console.WriteLine($"  как BaseItem:    {((BaseItem)sword).Describe()}");
+        Console.WriteLine($"  как IEquippable: слот «{((IEquippable)sword).EquipmentSlot}»");
+
+        // Код ниже работает только через интерфейс и не знает конкретных классов предметов.
+        Console.WriteLine("-- код через интерфейс IEquippable (не знает, Weapon это или Armor):");
+        Equipment.EquipItem(sword, "Иван");
+        Equipment.EquipItem(shield, "Иван");
+        Console.WriteLine($"  меч: слот «{((IEquippable)sword).EquipmentSlot}», экипирован: {(sword.IsEquipped ? "да" : "нет")}");
+        Console.WriteLine($"  щит: слот «{((IEquippable)shield).EquipmentSlot}», экипирован: {(shield.IsEquipped ? "да" : "нет")}");
+        Equipment.UnequipItem(sword);
+        Console.WriteLine($"Квестовый предмет «{key.Name}» интерфейс не реализует: {key.Describe()}");
+    }
+
+    // 2. Раннее и позднее связывание: new против override.
+    private static void DemoBinding()
+    {
+        PrintHeader("2. Раннее и позднее связывание: new против override");
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+        EntityType questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
+
+        var sword = new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
+        var shield = new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
+        var key = new QuestItem("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота");
+
+        BaseItem baseSword = sword;
+        Console.WriteLine("-- ссылка BaseItem на объект Weapon:");
+        Console.WriteLine($"baseSword.Category() — невиртуальный (new), раннее связывание: \"{baseSword.Category()}\"");
+        Console.WriteLine($"baseSword.Describe() — виртуальный (override), позднее связывание: {baseSword.Describe()}");
+        Weapon directSword = sword;
+        Console.WriteLine($"directSword.Category() — тип Weapon, раннее связывание: \"{directSword.Category()}\"");
+
+        BaseItem baseArmor = shield;
+        Console.WriteLine("-- ссылка BaseItem на объект Armor:");
+        Console.WriteLine($"baseArmor.Category() — раннее связывание: \"{baseArmor.Category()}\"");
+        Console.WriteLine($"baseArmor.Describe() — позднее связывание: {baseArmor.Describe()}");
+
+        BaseItem baseQuest = key;
+        Console.WriteLine("-- ссылка BaseItem на объект QuestItem:");
+        Console.WriteLine($"baseQuest.Category() — раннее связывание: \"{baseQuest.Category()}\"");
+        Console.WriteLine($"baseQuest.Describe() — позднее связывание: {baseQuest.Describe()}");
+    }
+
+    // 3. Проверка типа во время выполнения: is и as.
+    private static void DemoTypeChecks()
+    {
+        PrintHeader("3. Проверка типа во время выполнения: is и as");
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+        EntityType questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
+
+        BaseItem[] items =
+        {
+            new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий"),
+            new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука"),
+            new QuestItem("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота"),
+        };
+
+        foreach (BaseItem item in items)
+        {
+            if (item is IEquippable equippable)
+            {
+                Console.WriteLine($"is IEquippable: «{item.Name}» реализует интерфейс, слот «{equippable.EquipmentSlot}»");
+                Equipment.EquipItem(equippable, "Иван");
+            }
+            else
+            {
+                IEquippable? maybe = item as IEquippable;
+                Console.WriteLine($"as IEquippable: {(maybe is null ? "null" : "не null")} — «{item.Name}» нельзя экипировать");
+            }
+        }
+    }
+
+    // 4. Стандартный интерфейс IComparable<BaseItem>: сортировка по имени.
+    private static void DemoComparable()
+    {
+        PrintHeader("4. Стандартный интерфейс IComparable<BaseItem>: сортировка по имени");
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+        EntityType questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
 
         BaseItem[] items =
         {
             new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий"),
             new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука"),
             new Weapon("кинжал", 1.5, 3.0, weaponType, 4.0, "колющий"),
+            new QuestItem("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота"),
+            new Armor("броня", 8.0, 10.0, armorType, 3.0, "корпус"),
         };
 
-        // Псевдоним типа из директивы using: ItemCatalog вместо длинного имени Dictionary.
-        ItemCatalog catalog = new();
-        foreach (BaseItem item in items)
-        {
-            Console.WriteLine(item.Describe());
-            Console.WriteLine(FormattableString.Invariant(
-                $"  сила через BaseItem: {item.Power:F1}, инв. № {item.InventoryNumber}, тип «{item.Type.Name}»"));
-            catalog[item.Name] = item;
-        }
+        Console.WriteLine("-- до сортировки: " + string.Join(", ", items.Select(item => item.Name)));
+        Console.WriteLine($"-- CompareTo: «{items[0].Name}».CompareTo(«{items[1].Name}») = {items[0].CompareTo(items[1])}");
+        Array.Sort(items); // сортировка знает только об IComparable<BaseItem>
+        Console.WriteLine("-- после Array.Sort (по имени): " + string.Join(", ", items.Select(item => item.Name)));
+    }
 
-        if (catalog.TryGetValue("меч", out BaseItem? found) && found is not null)
-        {
-            Console.WriteLine($"Из каталога (псевдоним using): {found.Describe()}");
-        }
+    // 5. Конфигурирование: объект поведения ICombatStyle.
+    private static void DemoConfiguration()
+    {
+        PrintHeader("5. Конфигурирование: объект поведения ICombatStyle");
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        var sword = new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
 
-        // using static System.Math: Max вызывается без имени класса.
-        double reduced = Max(0.0, ((Weapon)items[0]).Damage - 2.0);
+        Console.WriteLine("-- статическое конфигурирование: стиль задан при создании Fighter");
+        var fighter = new Fighter("Иван", sword, new AggressiveStyle());
+        Console.WriteLine($"Стиль: {fighter.StyleName}");
+        double damage = fighter.Attack();
+        Console.WriteLine(FormattableString.Invariant($"Урон удара: {damage:F1}"));
+
+        Console.WriteLine("-- динамическое конфигурирование: SetStyle(new DefensiveStyle())");
+        fighter.SetStyle(new DefensiveStyle());
+        Console.WriteLine($"Стиль: {fighter.StyleName}");
+        damage = fighter.Attack();
+        Console.WriteLine(FormattableString.Invariant($"Урон удара: {damage:F1}"));
+
+        Console.WriteLine("-- динамическое конфигурирование: SetStyle(new PreciseStyle())");
+        fighter.SetStyle(new PreciseStyle());
+        Console.WriteLine($"Стиль: {fighter.StyleName}");
+        damage = fighter.Attack();
+        Console.WriteLine(FormattableString.Invariant($"Урон удара: {damage:F1}"));
+
         Console.WriteLine(FormattableString.Invariant(
-            $"Урон меча после снижения на 2: {reduced:F1} (Max из using static System.Math)"));
+            $"Базовый урон оружия при смене стиля не менялся: {sword.Power:F1}"));
     }
 
-    // Конструкторы с вызовом base(...) / this(...) и два вида копирования.
-    private static void DemoConstructorsAndCopies()
+    // 6. Исключения: правила предметной области, try/catch/finally, порядок обработчиков.
+    private static void DemoExceptions()
     {
-        PrintHeader("Конструкторы и копирование: MemberwiseClone(), конструктор копирования, Clone()");
-        EntityType type = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
-
-        Console.WriteLine("-- конструктор по умолчанию Weapon():");
-        var defaultWeapon = new Weapon();
-        Console.WriteLine($"defaultWeapon: {defaultWeapon.Describe()}");
-
-        Console.WriteLine("-- конструктор с параметрами (вызов base(...)):");
-        var original = new Weapon("меч", 6.0, 5.0, type, 8.0, "рубящий");
-        Console.WriteLine($"Оригинал: {original.Describe()}; свойств в типе: {original.Type.PropertyCount}");
-
-        Console.WriteLine("-- поверхностная копия MemberwiseClone(): общий вложенный тип");
-        BaseItem shallow = original.ShallowCopy();
-        Console.WriteLine($"Один и тот же объект типа: {ReferenceEquals(original.Type, shallow.Type)}");
-        shallow.AddTypeProperty("редкость", "ур.", 1.0, 0.0, 5.0);
-        Console.WriteLine($"Свойств в типе оригинала после изменения у поверхностной копии: {original.Type.PropertyCount}");
-        Console.WriteLine($"Свойств в типе поверхностной копии: {shallow.Type.PropertyCount}");
-
-        Console.WriteLine("-- глубокая копия Clone(): собственный экземпляр типа");
-        BaseItem deep = original.Clone();
-        Console.WriteLine($"Один и тот же объект типа: {ReferenceEquals(original.Type, deep.Type)}");
-        deep.AddTypeProperty("качество", "ур.", 2.0, 0.0, 5.0);
-        Console.WriteLine($"Свойств в типе оригинала после изменения у глубокой копии: {original.Type.PropertyCount}");
-        Console.WriteLine($"Свойств в типе глубокой копии: {deep.Type.PropertyCount}");
-
-        Console.WriteLine("-- прямое копирование конструктором: new Weapon(original)");
-        var direct = new Weapon(original);
-        direct.AddTypeProperty("вес_в_руке", "ед.", 1.0, 0.0, 3.0);
-        Console.WriteLine($"Свойств у оригинала: {original.Type.PropertyCount}, у direct: {direct.Type.PropertyCount}");
-    }
-
-    // Сравнение по содержимому: Equals и GetHashCode согласованы между собой.
-    private static void DemoEquality()
-    {
-        PrintHeader("Сравнение по содержимому: Equals и GetHashCode");
-        var first = new Weapon("меч", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 8.0, "рубящий");
-        var same = new Weapon("меч", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 8.0, "рубящий");
-        var other = new Weapon("меч", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 4.0, "колющий");
-
-        Console.WriteLine($"first.Equals(same): {first.Equals(same)}");
-        Console.WriteLine($"first == same по ссылкам (ReferenceEquals): {ReferenceEquals(first, same)}");
-        Console.WriteLine($"first.GetHashCode() == same.GetHashCode(): {first.GetHashCode() == same.GetHashCode()}");
-        Console.WriteLine($"first.Equals(other): {first.Equals(other)}");
-        Console.WriteLine($"first.Equals(null): {first.Equals(null)}");
-    }
-
-    // Обработка строк по теме проекта: конкатенация, поиск, подстрока, сравнение.
-    private static void DemoStrings()
-    {
-        PrintHeader("Строки: конкатенация, IndexOf, Substring, сравнение");
-        var sword = new Weapon("Стальной меч рассвета", 6.0, 5.0, MakeType("Оружие", "урон", 8.0, 0.0, 50.0), 8.0,
-            "рубящий");
-        string name = sword.Name;
-        string damageType = sword.DamageType;
-
-        string label = sword.Type.Name + ": " + name + " (" + damageType + ")";
-        Console.WriteLine($"Конкатенация: {label}");
-        label += " — редкий";
-        Console.WriteLine($"+=: {label}");
-
-        string word = "меч";
-        int pos = name.IndexOf(word, StringComparison.Ordinal);
-        if (pos >= 0)
-        {
-            Console.WriteLine($"IndexOf(\"{word}\") = {pos} (позиция в символах UTF-16)");
-            Console.WriteLine($"Substring({pos}, {word.Length}) = «{name.Substring(pos, word.Length)}»");
-        }
-
-        string part = "рассвет";
-        int partPos = name.IndexOf(part, StringComparison.Ordinal);
-        if (partPos >= 0)
-        {
-            Console.WriteLine($"Выделено слово: «{name.Substring(partPos, part.Length)}»");
-        }
-
-        Console.WriteLine($"name == \"Стальной меч рассвета\": {name == "Стальной меч рассвета"}");
-        Console.WriteLine($"name.Equals(\"Стальной меч рассвета\"): {name.Equals("Стальной меч рассвета", StringComparison.Ordinal)}");
-        Console.WriteLine($"name.StartsWith(\"Стальной\"): {name.StartsWith("Стальной", StringComparison.Ordinal)}");
-    }
-
-    // Статические члены, передача this в Inventory и полиморфные предметы в инвентаре.
-    private static void DemoStaticAndThis()
-    {
-        PrintHeader("Статические члены, this и инвентарь");
+        PrintHeader("6. Исключения: правила предметной области, try/catch/finally, порядок обработчиков");
         EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
         EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
         var bag = new Inventory(10.0);
         var sword = new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
-        var shield = new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
+        var shield = new Armor("тяжёлый щит", 8.0, 10.0, armorType, 7.0, "левая рука");
+        var broken = new Weapon("сломанный кинжал", 1.0, 2.0, weaponType, 3.0, "колющий");
 
-        if (sword.TakeFrom(bag))
+        RunGuarded("успешное действие: положить меч в инвентарь", () => bag.Put(sword));
+        RunGuarded("нарушение правила 2: щит не помещается (6 + 8 > 10)", () => bag.Put(shield));
+        RunGuarded("повторное добавление: меч уже лежит", () => bag.Put(sword));
+        RunGuarded("успешное действие: надеть меч на Ивана", () => Equipment.EquipItem(sword, "Иван"));
+        RunGuarded("нарушение: повторная экипировка меча", () => Equipment.EquipItem(sword, "Пётр"));
+        RunGuarded("успешное действие: износ кинжала до поломки", () => broken.Wear(2.0));
+        RunGuarded("нарушение правила 3: экипировка сломанного кинжала", () => Equipment.EquipItem(broken, "Пётр"));
+        RunGuarded("нарушение: износ сломанного кинжала", () => broken.Wear(1.0));
+        RunGuarded("нарушение: отрицательный износ", () => sword.Wear(-1.0));
+        RunGuarded("нарушение: пустое имя нового предмета", () =>
         {
-            bag.Put(sword);
-        }
-
-        if (shield.TakeFrom(bag))
-        {
-            bag.Put(shield);
-        }
-
-        Console.WriteLine($"В инвентаре: {bag}");
-        Console.WriteLine($"sword через BaseItem: {((BaseItem)sword).Describe()}");
-        Console.WriteLine($"shield через BaseItem: {((BaseItem)shield).Describe()}");
-
-        sword.Wear(1.0);
-        Console.WriteLine($"После износа: {sword}");
-        bag.Take(sword);
-        Console.WriteLine($"После изъятия меча: {bag}");
-
-        Console.WriteLine($"Выдано инвентарных номеров: {BaseItem.IssuedNumberCount}");
-        Console.WriteLine($"Следующий номер без объекта: {BaseItem.NextInventoryNumber()}");
-        Console.WriteLine($"Выдано инвентарных номеров после вызова: {BaseItem.IssuedNumberCount}");
+            var bad = new Weapon(string.Empty, 1.0, 5.0, weaponType, 3.0, "рубящий");
+            _ = bad;
+        });
+        RunGuarded("нарушение: значение свойства вне диапазона", () =>
+            weaponType.AddProperty("крит", "%", 200.0, 0.0, 100.0));
+        RunGuarded("нарушение: свойство не найдено", () => _ = weaponType.MakeDefaultValue("неизвестное"));
+        RunGuarded("нарушение: ремонт целого предмета", () => sword.Repair());
+        RunGuarded("finally после исключения: щит снова не помещается", () => bag.Put(shield));
+        RunGuarded("успешное действие: ремонт сломанного кинжала", () => broken.Repair());
+        RunGuarded("успешное действие: изъять меч из инвентаря", () => bag.Take(sword));
     }
 }

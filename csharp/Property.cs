@@ -1,4 +1,4 @@
-namespace Rpg.Lab04;
+namespace Rpg.Lab05;
 
 /// <summary>Свойство типа сущности: именованная величина с единицей измерения и границами.</summary>
 public class Property
@@ -11,25 +11,28 @@ public class Property
 
     public Property(string name, string unit, double defaultValue, double minimum, double maximum)
     {
+        if (string.IsNullOrEmpty(name))
+        {
+            throw new InvalidItemException("Property: имя свойства не может быть пустым.");
+        }
+
+        if (maximum < minimum)
+        {
+            throw new InvalidItemException(FormattableString.Invariant(
+                $"Свойство «{name}»: максимум {maximum} меньше минимума {minimum}."));
+        }
+
+        if (defaultValue < minimum || defaultValue > maximum)
+        {
+            throw new InvalidItemException(FormattableString.Invariant(
+                $"Свойство «{name}»: значение по умолчанию {defaultValue} вне диапазона [{minimum}, {maximum}]."));
+        }
+
         _name = name;
         _unit = unit;
+        _defaultValue = defaultValue;
         _minimum = minimum;
         _maximum = maximum;
-
-        if (_maximum < _minimum)
-        {
-            Console.WriteLine(FormattableString.Invariant(
-                $"[Ошибка] Свойство «{_name}»: максимум {_maximum} меньше минимума {_minimum}, границы исправлены на [{_minimum}, {_minimum}]."));
-            _maximum = _minimum;
-        }
-
-        _defaultValue = defaultValue;
-        if (!IsInRange(_defaultValue))
-        {
-            Console.WriteLine(FormattableString.Invariant(
-                $"[Ошибка] Свойство «{_name}»: значение по умолчанию {_defaultValue} вне диапазона [{_minimum}, {_maximum}], принято {_minimum}."));
-            _defaultValue = _minimum;
-        }
 
         Console.WriteLine(FormattableString.Invariant(
             $"  Property: создано свойство «{_name}» ({_unit}), диапазон [{_minimum}, {_maximum}], по умолчанию {_defaultValue}."));

@@ -1,4 +1,4 @@
-namespace Rpg.Lab04;
+namespace Rpg.Lab05;
 
 /// <summary>
 /// Тип сущности: шаблон, из которого создаются экземпляры (персонаж, предмет, локация).
@@ -14,6 +14,16 @@ public class EntityType
 
     public EntityType(string name, string kind)
     {
+        if (string.IsNullOrEmpty(name))
+        {
+            throw new InvalidItemException("EntityType: имя типа не может быть пустым.");
+        }
+
+        if (string.IsNullOrEmpty(kind))
+        {
+            throw new InvalidItemException($"EntityType «{name}»: вид типа не может быть пустым.");
+        }
+
         _name = name;
         _kind = kind;
         Console.WriteLine($"EntityType: создан тип «{_name}» ({_kind}).");
@@ -38,59 +48,51 @@ public class EntityType
     public string Kind => _kind;
     public int PropertyCount => _properties.Count;
 
-    // Добавить свойство по описанию; false — если превышен предел свойств или имя уже занято.
-    public bool AddProperty(string name, string unit, double defaultValue, double minimum, double maximum)
+    // Добавить свойство по описанию; нарушение правила (предел, дубликат, диапазон) — исключение.
+    public void AddProperty(string name, string unit, double defaultValue, double minimum, double maximum)
     {
         if (_properties.Count >= MaxProperties)
         {
-            Console.WriteLine($"[Отказ] Тип «{_name}»: достигнут предел {MaxProperties} свойств.");
-            return false;
+            throw new InvalidItemException($"Тип «{_name}»: достигнут предел {MaxProperties} свойств.");
         }
 
         if (FindProperty(name) is not null)
         {
-            Console.WriteLine($"[Отказ] Тип «{_name}»: свойство «{name}» уже добавлено.");
-            return false;
+            throw new InvalidItemException($"Тип «{_name}»: свойство «{name}» уже добавлено.");
         }
 
+        // Property проверяет имя, границы и значение по умолчанию; при ошибке список не меняется.
         _properties.Add(new Property(name, unit, defaultValue, minimum, maximum));
-        return true;
     }
 
     // Добавить свойство, передав готовое описание: тип создаёт собственную часть-копию.
-    public bool AddProperty(Property property)
+    public void AddProperty(Property property)
     {
         ArgumentNullException.ThrowIfNull(property);
 
         if (_properties.Count >= MaxProperties)
         {
-            Console.WriteLine($"[Отказ] Тип «{_name}»: достигнут предел {MaxProperties} свойств.");
-            return false;
+            throw new InvalidItemException($"Тип «{_name}»: достигнут предел {MaxProperties} свойств.");
         }
 
         if (FindProperty(property.Name) is not null)
         {
-            Console.WriteLine($"[Отказ] Тип «{_name}»: свойство «{property.Name}» уже добавлено.");
-            return false;
+            throw new InvalidItemException($"Тип «{_name}»: свойство «{property.Name}» уже добавлено.");
         }
 
         _properties.Add(property.Copy());
-        return true;
     }
 
-    // Создать значение свойства по умолчанию и проверить его диапазон.
-    public bool MakeDefaultValue(string name, out double value)
+    // Значение свойства по умолчанию; если свойства нет — исключение.
+    public double MakeDefaultValue(string name)
     {
         Property? property = FindProperty(name);
         if (property is null)
         {
-            Console.WriteLine($"[Отказ] Тип «{_name}»: свойство «{name}» не найдено.");
-            value = 0.0;
-            return false;
+            throw new InvalidItemException($"Тип «{_name}»: свойство «{name}» не найдено.");
         }
 
-        value = property.DefaultValue;
-        return property.IsInRange(value);
+        return property.DefaultValue;
     }
 
     public override string ToString() => $"Тип «{_name}» ({_kind}), свойств: {PropertyCount}";
