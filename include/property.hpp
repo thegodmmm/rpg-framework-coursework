@@ -15,7 +15,7 @@ class Property
 public:
     Property(std::string_view name, std::string_view unit, double defaultValue, double minimum, double maximum);
     Property()  = delete;
-    ~Property();
+    ~Property() noexcept;
 
     [[nodiscard]] std::string_view GetName() const
     {

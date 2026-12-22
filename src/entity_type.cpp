@@ -3,7 +3,11 @@
 //
 #include "entity_type.hpp"
 
+#include "exceptions.hpp"
+
 #include <iostream>
+#include <sstream>
+#include <string>
 #include <utility>
 
 namespace rpg
@@ -13,6 +17,14 @@ EntityType::EntityType(std::string_view name, std::string_view kind)
     : m_name{ name }
     , m_kind{ kind }
 {
+    if (m_name.empty())
+    {
+        throw InvalidItemError("EntityType: имя типа не может быть пустым.");
+    }
+    if (m_kind.empty())
+    {
+        throw InvalidItemError("EntityType «" + m_name + "»: вид типа не может быть пустым.");
+    }
     std::cout << "EntityType: создан тип «" << m_name << "» (" << m_kind << ").\n";
 }
 
@@ -85,7 +97,7 @@ EntityType& EntityType::operator=(EntityType&& other) noexcept
     return *this;
 }
 
-EntityType::~EntityType()
+EntityType::~EntityType() noexcept
 {
     std::cout << "~EntityType: тип «" << m_name << "» начинает уничтожение, его свойства уходят вместе с ним.\n";
     for (std::size_t i = 0; i < m_propertyCount; ++i)
@@ -96,39 +108,39 @@ EntityType::~EntityType()
     std::cout << "~EntityType: тип «" << m_name << "» уничтожен.\n";
 }
 
-bool EntityType::AddProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
+void EntityType::AddProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
                              double maximum)
 {
     if (m_propertyCount >= kMaxProperties)
     {
-        std::cout << "[Отказ] Тип «" << m_name << "»: достигнут предел " << kMaxProperties << " свойств.\n";
-        return false;
+        std::ostringstream out;
+        out << "Тип «" << m_name << "»: достигнут предел " << kMaxProperties << " свойств.";
+        throw InvalidItemError(out.str());
     }
     if (FindProperty(name) != nullptr)
     {
-        std::cout << "[Отказ] Тип «" << m_name << "»: свойство «" << name << "» уже добавлено.\n";
-        return false;
+        throw InvalidItemError("Тип «" + m_name + "»: свойство «" + std::string(name) + "» уже добавлено.");
     }
+    // Property проверяет имя, границы и значение по умолчанию; при ошибке счётчик не меняется.
     m_properties[m_propertyCount] = std::make_unique<Property>(name, unit, defaultValue, minimum, maximum);
     ++m_propertyCount;
-    return true;
 }
 
-bool EntityType::AddProperty(const Property& property)
+void EntityType::AddProperty(const Property& property)
 {
     if (m_propertyCount >= kMaxProperties)
     {
-        std::cout << "[Отказ] Тип «" << m_name << "»: достигнут предел " << kMaxProperties << " свойств.\n";
-        return false;
+        std::ostringstream out;
+        out << "Тип «" << m_name << "»: достигнут предел " << kMaxProperties << " свойств.";
+        throw InvalidItemError(out.str());
     }
     if (FindProperty(property.GetName()) != nullptr)
     {
-        std::cout << "[Отказ] Тип «" << m_name << "»: свойство «" << property.GetName() << "» уже добавлено.\n";
-        return false;
+        throw InvalidItemError("Тип «" + m_name + "»: свойство «" + std::string(property.GetName())
+                               + "» уже добавлено.");
     }
     m_properties[m_propertyCount] = std::make_unique<Property>(property);
     ++m_propertyCount;
-    return true;
 }
 
 const Property* EntityType::FindProperty(std::string_view name) const
@@ -143,16 +155,14 @@ const Property* EntityType::FindProperty(std::string_view name) const
     return nullptr;
 }
 
-bool EntityType::MakeDefaultValue(std::string_view name, double& outValue) const
+double EntityType::MakeDefaultValue(std::string_view name) const
 {
     const Property* property = FindProperty(name);
     if (property == nullptr)
     {
-        std::cout << "[Отказ] Тип «" << m_name << "»: свойство «" << name << "» не найдено.\n";
-        return false;
+        throw InvalidItemError("Тип «" + m_name + "»: свойство «" + std::string(name) + "» не найдено.");
     }
-    outValue = property->GetDefaultValue();
-    return property->IsInRange(outValue);
+    return property->GetDefaultValue();
 }
 
 } // namespace rpg

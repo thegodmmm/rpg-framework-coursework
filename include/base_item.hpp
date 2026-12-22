@@ -20,7 +20,7 @@ struct ShallowCopyTag
 };
 
 // Абстрактная единица предмета: общее состояние (имя, вес, прочность, тип) и поведение.
-// Наследники — Weapon и Armor; создать объект BaseItem напрямую нельзя.
+// Наследники — Weapon, Armor и QuestItem; создать объект BaseItem напрямую нельзя.
 class BaseItem
 {
 public:
@@ -32,7 +32,7 @@ public:
     // Сколько номеров уже выдано (без изменения счётчика)
     [[nodiscard]] static int GetIssuedNumberCount();
 
-    virtual ~BaseItem();
+    virtual ~BaseItem() noexcept;
 
     [[nodiscard]] int GetInventoryNumber() const
     {
@@ -69,8 +69,13 @@ public:
         return *m_type;
     }
 
-    // Изменить тип предмета: у поверхностной копии он общий, у глубокой — собственный
-    bool AddTypeProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
+    // Невиртуальный метод: наследники скрывают его своей версией, поэтому вызов через
+    // указатель или ссылку BaseItem выбирается при компиляции (раннее связывание).
+    [[nodiscard]] std::string GetCategory() const;
+
+    // Изменить тип предмета: у поверхностной копии он общий, у глубокой — собственный;
+    // нарушение правил типа (предел, дубликат, диапазон) — исключение
+    void AddTypeProperty(std::string_view name, std::string_view unit, double defaultValue, double minimum,
                          double maximum);
 
     // Сила предмета: у оружия — урон, у брони — защита
@@ -85,14 +90,16 @@ public:
     // Поверхностная копия: общий вложенный тип (std::shared_ptr)
     [[nodiscard]] virtual std::unique_ptr<BaseItem> ShallowCopy() const = 0;
 
-    // Взять предмет: предмет должен быть цел и помещаться в инвентарь персонажа
-    [[nodiscard]] bool TakeFrom(const Inventory& inventory) const;
+    // Взять предмет: сломанный предмет или нехватка вместимости — исключение
+    void TakeFrom(const Inventory& inventory) const;
 
-    // Износить предмет на прочность: при исчерпании прочности предмет ломается
-    bool Wear(double amount);
+    // Износить предмет на прочность: при исчерпании прочности предмет ломается;
+    // сломанный предмет или неположительный износ — исключение
+    void Wear(double amount);
 
-    // Починить предмет: прочность восстанавливается до предела, состояние «сломан» снимается
-    bool Repair();
+    // Починить предмет: прочность восстанавливается до предела, состояние «сломан» снимается;
+    // попытка починить целый предмет — исключение
+    void Repair();
 
     // Строка состояния: «меч (вес 6.0, прочность 5.0/5.0, цел)»
     [[nodiscard]] std::string GetStatus() const;

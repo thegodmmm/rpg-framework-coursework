@@ -4,10 +4,12 @@
 #include "inventory.hpp"
 
 #include "base_item.hpp"
+#include "exceptions.hpp"
 
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <string>
 
 namespace rpg
 {
@@ -17,13 +19,14 @@ Inventory::Inventory(double capacity)
 {
     if (m_capacity < 0.0)
     {
-        std::cout << "[Ошибка] Инвентарь: вместимость " << m_capacity << " отрицательная, принята 0.\n";
-        m_capacity = 0.0;
+        std::ostringstream out;
+        out << "Инвентарь: вместимость " << m_capacity << " не может быть отрицательной.";
+        throw InvalidItemError(out.str());
     }
     std::cout << "Inventory: создан инвентарь вместимостью " << m_capacity << ".\n";
 }
 
-Inventory::~Inventory()
+Inventory::~Inventory() noexcept
 {
     std::cout << "~Inventory: инвентарь уничтожен, предметы не удаляются (их создали снаружи).\n";
 }
@@ -80,66 +83,61 @@ bool Inventory::CanPut(const BaseItem& item) const
     return GetTotalWeight() + item.GetWeight() <= m_capacity;
 }
 
-bool Inventory::Put(const std::shared_ptr<BaseItem>& item)
+void Inventory::Put(const std::shared_ptr<BaseItem>& item)
 {
     if (!item)
     {
-        std::cout << "[Отказ] Инвентарь: нельзя положить пустой указатель.\n";
-        return false;
+        throw InvalidItemError("Инвентарь: нельзя положить пустой указатель.");
     }
     PruneExpired();
-    if (m_itemCount >= kMaxItems)
-    {
-        std::cout << "[Отказ] Инвентарь: достигнут предел " << kMaxItems << " предметов.\n";
-        return false;
-    }
-    if (!CanPut(*item))
-    {
-        std::cout << "[Отказ] Инвентарь: суммарный вес " << GetTotalWeight() << " + " << item->GetWeight() << " = "
-                  << (GetTotalWeight() + item->GetWeight()) << " превышает вместимость " << m_capacity
-                  << " (правило 2).\n";
-        return false;
-    }
     for (std::size_t i = 0; i < m_itemCount; ++i)
     {
         if (m_items[i].lock() == item)
         {
-            std::cout << "[Отказ] Инвентарь: предмет «" << item->GetName() << "» уже лежит здесь.\n";
-            return false;
+            throw InventoryError("Инвентарь: предмет «" + std::string(item->GetName()) + "» уже лежит здесь.");
         }
+    }
+    if (m_itemCount >= kMaxItems)
+    {
+        throw InventoryOverflowError("Инвентарь: достигнут предел " + std::to_string(kMaxItems) + " предметов.");
+    }
+    if (!CanPut(*item))
+    {
+        std::ostringstream out;
+        out << std::fixed << std::setprecision(1);
+        out << "Инвентарь: суммарный вес " << GetTotalWeight() << " + " << item->GetWeight() << " = "
+            << (GetTotalWeight() + item->GetWeight()) << " превышает вместимость " << m_capacity
+            << " (правило 2).";
+        throw InventoryOverflowError(out.str());
     }
     m_items[m_itemCount] = item;
     ++m_itemCount;
     std::cout << "Inventory: предмет «" << item->GetName() << "» положен, суммарный вес " << GetTotalWeight()
               << " из " << m_capacity << ".\n";
-    return true;
 }
 
-bool Inventory::Take(const std::shared_ptr<BaseItem>& item)
+void Inventory::Take(const std::shared_ptr<BaseItem>& item)
 {
-    if (!item)
+    if (item)
     {
-        std::cout << "[Отказ] Инвентарь: предмета в инвентаре нет.\n";
-        return false;
-    }
-    for (std::size_t i = 0; i < m_itemCount; ++i)
-    {
-        if (m_items[i].lock() == item)
+        for (std::size_t i = 0; i < m_itemCount; ++i)
         {
-            for (std::size_t j = i + 1; j < m_itemCount; ++j)
+            if (m_items[i].lock() == item)
             {
-                m_items[j - 1] = m_items[j];
+                for (std::size_t j = i + 1; j < m_itemCount; ++j)
+                {
+                    m_items[j - 1] = m_items[j];
+                }
+                --m_itemCount;
+                m_items[m_itemCount].reset();
+                std::cout << "Inventory: предмет «" << item->GetName() << "» изъят, суммарный вес "
+                          << GetTotalWeight() << ".\n";
+                return;
             }
-            --m_itemCount;
-            m_items[m_itemCount].reset();
-            std::cout << "Inventory: предмет «" << item->GetName() << "» изъят, суммарный вес "
-                      << GetTotalWeight() << ".\n";
-            return true;
         }
     }
     PruneExpired();
-    std::cout << "[Отказ] Инвентарь: предмета в инвентаре нет.\n";
-    return false;
+    throw InventoryError("Инвентарь: предмета в инвентаре нет.");
 }
 
 std::string Inventory::GetContents() const
