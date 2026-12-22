@@ -11,7 +11,11 @@
 - Лабораторная работа 4. Наследование:
   - часть 1 (C++) — `include/`, `src/`, описание в `README-lab-04-cpp.md`;
   - часть 2 (C#) — `csharp/`, описание в `README-lab-04-csharp.md`;
-  - отчёт — `docs/Отчёт_ЛР4.pdf` и `docs/Отчёт_ЛР4.docx`, диаграмма классов — `docs/lr4-class-diagram.png`;
+  - отчёт — `docs/Отчёт_ЛР4.pdf` и `docs/Отчёт_ЛР4.docx`, диаграмма классов — `docs/lr4-class-diagram.png`.
+- Лабораторная работа 5. Полиморфизм:
+  - часть 1 (C++) — `include/`, `src/`, описание в `README-lab-05-cpp.md`;
+  - часть 2 (C#) — `csharp/`, описание в `README-lab-05-csharp.md`;
+  - отчёт — `docs/Отчёт_ЛР5.pdf` и `docs/Отчёт_ЛР5.docx`, диаграмма классов — `docs/lr5-class-diagram.png`;
   - выводы программ — `docs/output-cpp.txt`, `docs/output-csharp.txt`.
 
 ## Сборка и запуск
@@ -28,6 +32,6 @@ dotnet run --project csharp
 ### Часть 2. C++ (g++)
 
 ```
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Iinclude src/*.cpp -o lab04
-./lab04
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Iinclude src/*.cpp -o lab05
+./lab05
 ```
