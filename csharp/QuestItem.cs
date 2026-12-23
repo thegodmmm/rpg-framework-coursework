@@ -1,4 +1,4 @@
-namespace Rpg.Lab05;
+namespace Rpg.Lab06;
 
 /// <summary>
 /// Квестовый предмет: наследник BaseItem, который нельзя экипировать

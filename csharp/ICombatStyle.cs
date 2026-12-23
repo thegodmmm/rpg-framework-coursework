@@ -1,4 +1,4 @@
-namespace Rpg.Lab05;
+namespace Rpg.Lab06;
 
 /// <summary>
 /// Интерфейс объекта поведения: правило расчёта урона в бою.
