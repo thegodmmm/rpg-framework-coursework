@@ -1,4 +1,4 @@
-namespace Rpg.Lab05;
+namespace Rpg.Lab06;
 
 /// <summary>Свойство типа сущности: именованная величина с единицей измерения и границами.</summary>
 public class Property

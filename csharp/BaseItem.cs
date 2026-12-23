@@ -1,4 +1,4 @@
-namespace Rpg.Lab05;
+namespace Rpg.Lab06;
 
 /// <summary>
 /// Абстрактная единица предмета: общее состояние (имя, вес, прочность, инвентарный номер, тип)
@@ -118,6 +118,10 @@ public abstract class BaseItem : IComparable<BaseItem>
     // protected: общая часть описания нужна наследникам, но не внешнему коду.
     protected string Header() => $"«{_name}» [инв. № {_inventoryNumber}, тип «{_type.Name}»]";
 
+    // Аналог friend в C#: internal виден всем классам этой сборки (проекта), но не другим сборкам.
+    internal string AuditSummary() => FormattableString.Invariant(
+        $"аудит сборки: «{_name}», инв. № {_inventoryNumber}, прочность {_strength:F1}/{_strengthLimit:F1}, тип «{_type.Name}»");
+
     // Взять предмет: сломанный предмет или нехватка вместимости — исключение.
     // this передаётся другому объекту — инвентарь проверяет именно текущий предмет.
     public void TakeFrom(Inventory inventory)
@@ -196,6 +200,12 @@ public abstract class BaseItem : IComparable<BaseItem>
 
         return string.Compare(Name, other.Name, StringComparison.CurrentCulture);
     }
+
+    // == и != поверх Equals/GetHashCode из ЛР4: вызывают виртуальный Equals,
+    // поэтому для Weapon, Armor и QuestItem сравниваются их собственные поля.
+    public static bool operator ==(BaseItem? left, BaseItem? right) => object.Equals(left, right);
+
+    public static bool operator !=(BaseItem? left, BaseItem? right) => !(left == right);
 
     // Сравнение по содержимому: инвентарный номер не учитывается, наследники добавляют свои поля.
     public override bool Equals(object? obj)
