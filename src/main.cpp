@@ -3,36 +3,25 @@
 //
 #include "armor.hpp"
 #include "base_item.hpp"
-#include "combat_style.hpp"
 #include "entity_type.hpp"
 #include "equippable.hpp"
-#include "exceptions.hpp"
-#include "fighter.hpp"
-#include "inventory.hpp"
+#include "item_search.hpp"
+#include "item_storage.hpp"
+#include "numeric_utils.hpp"
 #include "quest_item.hpp"
+#include "rubles.hpp"
 #include "weapon.hpp"
 
+#include <compare>
+#include <cstddef>
 #include <iomanip>
 #include <iostream>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <string_view>
-#include <type_traits>
-#include <utility>
+#include <vector>
 
 using namespace rpg;
-
-// Деструкторы и перемещающие операции помечены noexcept — проверка на этапе компиляции.
-static_assert(std::is_nothrow_destructible_v<BaseItem>);
-static_assert(std::is_nothrow_move_constructible_v<EntityType>);
-static_assert(std::is_nothrow_move_assignable_v<EntityType>);
-static_assert(std::is_nothrow_move_constructible_v<Weapon>);
-static_assert(std::is_nothrow_move_assignable_v<Weapon>);
-static_assert(std::is_nothrow_move_constructible_v<Armor>);
-static_assert(std::is_nothrow_move_assignable_v<Armor>);
-static_assert(std::is_nothrow_move_constructible_v<QuestItem>);
-static_assert(std::is_nothrow_move_constructible_v<Fighter>);
 
 namespace
 {
@@ -42,7 +31,7 @@ void PrintHeader(const char* text)
     std::cout << "\n=== " << text << " ===\n";
 }
 
-// Тип предмета с одним свойством: общий для демонстрации наследования и копирования.
+// Тип предмета с одним свойством: общий для всех демонстраций.
 std::shared_ptr<EntityType> MakeType(std::string_view name, std::string_view propertyName, double defaultValue,
                                      double minimum, double maximum)
 {
@@ -51,120 +40,86 @@ std::shared_ptr<EntityType> MakeType(std::string_view name, std::string_view pro
     return type;
 }
 
-// Защищённый блок с полной цепочкой обработчиков: от частных типов к общим.
-template <typename Action>
-void RunGuarded(const char* label, Action action)
+// 1. Перегрузка функций: поиск по названию и по инвентарному номеру.
+void DemoOverload()
 {
-    std::cout << "-- " << label << ":\n";
-    try
-    {
-        action();
-        std::cout << "   результат: действие выполнено успешно\n";
-    }
-    catch (const InventoryOverflowError& error)
-    {
-        std::cout << "   catch (InventoryOverflowError): " << error.what() << "\n";
-        std::cout << "   обработчик: предмет оставлен у торговца\n";
-    }
-    catch (const InventoryError& error)
-    {
-        std::cout << "   catch (InventoryError): " << error.what() << "\n";
-        std::cout << "   обработчик: повторная операция пропущена\n";
-    }
-    catch (const ItemBrokenError& error)
-    {
-        std::cout << "   catch (ItemBrokenError): " << error.what() << "\n";
-        std::cout << "   обработчик: предмет отправлен в ремонт\n";
-    }
-    catch (const EquipmentError& error)
-    {
-        std::cout << "   catch (EquipmentError): " << error.what() << "\n";
-        std::cout << "   обработчик: экипировка не изменена\n";
-    }
-    catch (const std::runtime_error& error)
-    {
-        std::cout << "   catch (std::runtime_error): " << error.what() << "\n";
-    }
-    catch (const InvalidItemError& error)
-    {
-        std::cout << "   catch (InvalidItemError): " << error.what() << "\n";
-        std::cout << "   обработчик: неверные данные отклонены\n";
-    }
-    catch (const std::logic_error& error)
-    {
-        std::cout << "   catch (std::logic_error): " << error.what() << "\n";
-    }
-    catch (const std::exception& error)
-    {
-        std::cout << "   catch (std::exception): " << error.what() << "\n";
-    }
-}
-
-// 1. Интерфейс IEquippable и множественное наследование.
-void DemoInterface()
-{
-    PrintHeader("1. Интерфейс IEquippable и множественное наследование");
+    PrintHeader("1. Перегрузка функций: поиск предмета по названию и по инвентарному номеру");
     const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
     const auto armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
     const auto questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
 
-    auto sword = std::make_shared<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
-    auto shield = std::make_shared<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
-    auto key = std::make_shared<QuestItem>("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота");
+    ItemList items;
+    items.push_back(std::make_unique<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий"));
+    items.push_back(std::make_unique<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука"));
+    items.push_back(std::make_unique<QuestItem>("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота"));
 
-    std::cout << "class Weapon final : public BaseItem, public IEquippable\n";
-    std::cout << "class Armor : public BaseItem, public IEquippable\n";
-    std::cout << "class QuestItem final : public BaseItem  (IEquippable не реализует)\n";
-    std::cout << "Один объект Weapon одновременно является BaseItem и IEquippable:\n";
-    std::cout << "  как BaseItem:    " << static_cast<BaseItem&>(*sword).Describe() << "\n";
-    std::cout << "  как IEquippable: слот «" << static_cast<IEquippable&>(*sword).GetEquipmentSlot() << "»\n";
+    const int swordNumber = items[0]->GetInventoryNumber();
+    const BaseItem* byName = FindItem(items, "меч");
+    const BaseItem* byNumber = FindItem(items, swordNumber);
+    const BaseItem* missing = FindItem(items, "нет такого предмета");
 
-    // Код ниже работает только через интерфейс и не знает конкретных классов предметов.
-    std::cout << "-- код через интерфейс IEquippable (не знает, Weapon это или Armor):\n";
-    EquipItem(*sword, "Иван");
-    EquipItem(*shield, "Иван");
-    std::cout << "  меч: слот «" << static_cast<IEquippable&>(*sword).GetEquipmentSlot() << "», экипирован: "
-              << (sword->IsEquipped() ? "да" : "нет") << "\n";
-    std::cout << "  щит: слот «" << static_cast<IEquippable&>(*shield).GetEquipmentSlot() << "», экипирован: "
-              << (shield->IsEquipped() ? "да" : "нет") << "\n";
-    UnequipItem(*sword);
-    std::cout << "Квестовый предмет «" << key->GetName() << "» интерфейс не реализует: " << key->Describe() << "\n";
+    std::cout << "-- FindItem(items, std::string_view) — версия для названия:\n";
+    std::cout << "FindItem(items, \"меч\") -> " << (byName != nullptr ? byName->Describe() : "не найден") << "\n";
+    std::cout << "-- FindItem(items, int) — версия для инвентарного номера:\n";
+    std::cout << "FindItem(items, " << swordNumber << ") -> " << (byNumber != nullptr ? byNumber->Describe() : "не найден")
+              << "\n";
+    std::cout << "FindItem(items, \"нет такого предмета\") -> "
+              << (missing != nullptr ? missing->Describe() : "не найден") << "\n";
+    std::cout << "Обе версии — одна функция FindItem, компилятор выбрал перегрузку по типу второго аргумента.\n";
 }
 
-// 2. Раннее и позднее связывание.
-void DemoBinding()
+// 2. Перегрузка операторов: деньги Rubles и сравнение предметов.
+void DemoOperators()
 {
-    PrintHeader("2. Раннее и позднее связывание");
+    PrintHeader("2. Перегрузка операторов: Rubles (арифметика и сравнение) и BaseItem (==, <)");
+    const Rubles fine{ 10 };         // 10 руб. в день
+    const Rubles deposit{ 250, 50 }; // 250 руб. 50 коп.
+
+    std::cout << "-- Rubles: operator+, operator+=, operator*, operator*=:\n";
+    Rubles total = fine * 12 + deposit;
+    std::cout << "fine = " << fine << ", deposit = " << deposit << "\n";
+    std::cout << "fine * 12 + deposit = " << total << "\n";
+    total += Rubles{ 0, 99 };
+    std::cout << "total += Rubles{0, 99} -> " << total << "\n";
+    std::cout << "3 * fine = " << 3 * fine << " (свободный оператор, оба операнда равноправны)\n";
+    Rubles scaled = deposit * 2;
+    scaled *= 3;
+    std::cout << "scaled = (deposit * 2) *= 3 -> " << scaled << "\n";
+
+    std::cout << "-- Rubles: operator<=> с = default даёт все шесть сравнений:\n";
+    std::cout << "fine < deposit: " << (fine < deposit) << "\n";
+    std::cout << "fine <= deposit: " << (fine <= deposit) << "\n";
+    std::cout << "deposit > fine: " << (deposit > fine) << "\n";
+    std::cout << "deposit >= fine: " << (deposit >= fine) << "\n";
+    std::cout << "fine == Rubles{10, 0}: " << (fine == Rubles{ 10, 0 }) << "\n";
+    std::cout << "fine != deposit: " << (fine != deposit) << "\n";
+    std::cout << "(total <=> deposit) == std::strong_ordering::greater: "
+              << ((total <=> deposit) == std::strong_ordering::greater) << "\n";
+
     const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
     const auto armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
-    const auto questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
+    const Weapon sword{ "меч", 6.0, 5.0, weaponType, 8.0, "рубящий" };
+    const Weapon sameSword{ "меч", 6.0, 5.0, weaponType, 8.0, "рубящий" };
+    const Armor shield{ "щит", 4.0, 8.0, armorType, 5.0, "левая рука" };
 
-    auto sword = std::make_unique<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
-    auto shield = std::make_unique<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
-    auto key = std::make_unique<QuestItem>("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота");
-
-    BaseItem* base = sword.get();
-    std::cout << "-- указатель BaseItem* на объект Weapon:\n";
-    std::cout << "base->GetCategory() — невиртуальный, раннее связывание: \"" << base->GetCategory() << "\"\n";
-    std::cout << "base->Describe()    — виртуальный, позднее связывание: " << base->Describe() << "\n";
-    Weapon* direct = sword.get();
-    std::cout << "direct->GetCategory() — тип Weapon*, раннее связывание: \"" << direct->GetCategory() << "\"\n";
-
-    std::cout << "-- ссылка BaseItem& на объект Armor:\n";
-    BaseItem& baseArmor = *shield;
-    std::cout << "baseArmor.GetCategory() — раннее связывание: \"" << baseArmor.GetCategory() << "\"\n";
-    std::cout << "baseArmor.Describe()    — позднее связывание: " << baseArmor.Describe() << "\n";
-
-    std::cout << "-- ссылка BaseItem& на объект QuestItem:\n";
-    BaseItem& baseQuest = *key;
-    std::cout << "baseQuest.GetCategory() — раннее связывание: \"" << baseQuest.GetCategory() << "\"\n";
-    std::cout << "baseQuest.Describe()    — позднее связывание: " << baseQuest.Describe() << "\n";
+    const BaseItem& first = sword;
+    const BaseItem& second = sameSword;
+    const BaseItem& third = shield;
+    std::cout << "-- Сравнение предметов через BaseItem&: operator== и operator< по одному ключу:\n";
+    std::cout << "меч == такой же меч: " << (first == second) << "\n";
+    std::cout << "меч != щит: " << (first != third) << "\n";
+    std::cout << "меч < щит (по названию: «м» < «щ»): " << (first < third) << "\n";
+    std::cout << "согласованность (равные не меньше и не больше друг друга): "
+              << ((first == second) && !(first < second) && !(second < first)) << "\n";
 }
 
-// 3. Проверка типа во время выполнения: dynamic_cast.
-void DemoDynamicCast()
+// 3. Дружественные функции: operator<< для Rubles и для иерархии BaseItem.
+void DemoStream()
 {
-    PrintHeader("3. Проверка типа во время выполнения: dynamic_cast");
+    PrintHeader("3. Дружественные функции: operator<< для Rubles и для иерархии BaseItem");
+    const Rubles deposit{ 250, 50 };
+    std::cout << "-- friend operator<<(std::ostream&, const Rubles&): " << deposit << "\n";
+
     const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
     const auto armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
     const auto questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
@@ -174,100 +129,91 @@ void DemoDynamicCast()
     items[1] = std::make_unique<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука");
     items[2] = std::make_unique<QuestItem>("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота");
 
-    for (int i = 0; i < 3; ++i)
+    std::cout << "-- operator<<(std::ostream&, const BaseItem&) через ссылку на абстрактный класс:\n";
+    for (const auto& item : items)
     {
-        BaseItem& item = *items[i];
-        if (auto* equippable = dynamic_cast<IEquippable*>(&item))
-        {
-            std::cout << "dynamic_cast<IEquippable*>(«" << item.GetName() << "») != nullptr: слот «"
-                      << equippable->GetEquipmentSlot() << "»\n";
-            EquipItem(*equippable, "Иван");
-        }
-        else
-        {
-            std::cout << "dynamic_cast<IEquippable*>(«" << item.GetName() << "») == nullptr: «" << item.GetName()
-                      << "» нельзя экипировать\n";
-        }
+        const BaseItem& reference = *item;
+        // оператор вывода выбран при компиляции по типу BaseItem,
+        // а Describe() внутри него — виртуальный, поэтому печатается настоящий тип объекта
+        std::cout << reference << "\n";
     }
+    std::cout << "operator<< не виртуальный, но внутри вызывает виртуальный Describe(): статический выбор + "
+                 "динамический.\n";
 }
 
-// 4. Конфигурирование: объект поведения ICombatStyle в std::unique_ptr.
-void DemoConfiguration()
+// 4. Шаблонная функция с концептом Numeric.
+void DemoPercent()
 {
-    PrintHeader("4. Конфигурирование: объект поведения ICombatStyle в std::unique_ptr");
-    const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
-    auto sword = std::make_shared<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
-
-    std::cout << "-- статическое конфигурирование: стиль задан при создании Fighter\n";
-    Fighter fighter{ "Иван", sword, std::make_unique<AggressiveStyle>() };
-    std::cout << "Стиль: " << fighter.GetStyleName() << "\n";
-    double damage = fighter.Attack();
-    std::cout << "Урон удара: " << damage << "\n";
-
-    std::cout << "-- динамическое конфигурирование: SetStyle(std::make_unique<DefensiveStyle>())\n";
-    fighter.SetStyle(std::make_unique<DefensiveStyle>());
-    std::cout << "Стиль: " << fighter.GetStyleName() << "\n";
-    damage = fighter.Attack();
-    std::cout << "Урон удара: " << damage << "\n";
-
-    std::cout << "-- динамическое конфигурирование: SetStyle(std::make_unique<PreciseStyle>())\n";
-    fighter.SetStyle(std::make_unique<PreciseStyle>());
-    std::cout << "Стиль: " << fighter.GetStyleName() << "\n";
-    damage = fighter.Attack();
-    std::cout << "Урон удара: " << damage << "\n";
-
-    std::cout << "Базовый урон оружия при смене стиля не менялся: " << sword->GetPower() << "\n";
+    PrintHeader("4. Шаблонная функция LoadPercent с концептом Numeric");
+    std::cout << "concept Numeric = std::integral<T> || std::floating_point<T>\n";
+    std::cout << "LoadPercent(6, 10)        = " << LoadPercent(6, 10) << " %  (T = int)\n";
+    std::cout << "LoadPercent(1.5, 6.0)     = " << LoadPercent(1.5, 6.0) << " %  (T = double)\n";
+    std::cout << "LoadPercent<long>(3, 18)  = " << LoadPercent<long>(3, 18) << " %  (T = long)\n";
+    std::cout << "Компилятор создал отдельную версию функции для каждого типа.\n";
+    // Вызов с недопустимым типом не компилируется: std::string не удовлетворяет концепту Numeric.
+    // LoadPercent(std::string{ "3" }, std::string{ "12" });
 }
 
-// 5. Исключения: правила предметной области, try/catch, порядок обработчиков, свёртка стека.
-void DemoExceptions()
+// 5. Шаблонный класс ItemStorage<T> с концептом std::derived_from.
+void DemoStorage()
 {
-    PrintHeader("5. Исключения: правила предметной области, try/catch, порядок обработчиков");
-    std::cout << "static_assert: деструкторы и перемещающие операции помечены noexcept — проверено при компиляции\n";
-
+    PrintHeader("5. Шаблонный класс ItemStorage<T> с ограничением std::derived_from<T, IEquippable>");
     const auto weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
     const auto armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
-    Inventory bag{ 10.0 };
-    auto sword = std::make_shared<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий");
-    auto shield = std::make_shared<Armor>("тяжёлый щит", 8.0, 10.0, armorType, 7.0, "левая рука");
-    auto broken = std::make_shared<Weapon>("сломанный кинжал", 1.0, 2.0, weaponType, 3.0, "колющий");
 
-    RunGuarded("успешное действие: положить меч в инвентарь", [&] { bag.Put(sword); });
-    RunGuarded("нарушение правила 2: щит не помещается (6 + 8 > 10)", [&] { bag.Put(shield); });
-    RunGuarded("повторное добавление: меч уже лежит", [&] { bag.Put(sword); });
-    RunGuarded("успешное действие: надеть меч на Ивана", [&] { EquipItem(*sword, "Иван"); });
-    RunGuarded("нарушение: повторная экипировка меча", [&] { EquipItem(*sword, "Пётр"); });
-    RunGuarded("успешное действие: износ кинжала до поломки", [&] { broken->Wear(2.0); });
-    RunGuarded("нарушение правила 3: экипировка сломанного кинжала", [&] { EquipItem(*broken, "Пётр"); });
-    RunGuarded("нарушение: износ сломанного кинжала", [&] { broken->Wear(1.0); });
-    RunGuarded("нарушение: отрицательный износ", [&] { sword->Wear(-1.0); });
-    RunGuarded("нарушение: пустое имя нового предмета", [&] {
-        Weapon bad{ "", 1.0, 5.0, weaponType, 3.0, "рубящий" };
-        (void)bad;
-    });
-    RunGuarded("нарушение: значение свойства вне диапазона", [&] {
-        weaponType->AddProperty("крит", "%", 200.0, 0.0, 100.0);
-    });
-    RunGuarded("нарушение: свойство не найдено", [&] { (void)weaponType->MakeDefaultValue("неизвестное"); });
-    RunGuarded("нарушение: ремонт целого предмета", [&] { sword->Repair(); });
-    RunGuarded("свёртка стека: локальный предмет уничтожается при исключении", [&] {
-        Weapon temp{ "временный клинок", 1.0, 3.0, weaponType, 2.0, "колющий" };
-        (void)temp;
-        bag.Put(shield);
-    });
-    RunGuarded("успешное действие: ремонт сломанного кинжала", [&] { broken->Repair(); });
-    RunGuarded("успешное действие: изъять меч из инвентаря", [&] { bag.Take(sword); });
+    // Первый тип-аргумент шаблона: Weapon
+    ItemStorage<Weapon> weapons{ "Оружейная" };
+    weapons.Add(std::make_unique<Weapon>("меч", 6.0, 5.0, weaponType, 8.0, "рубящий"));
+    weapons.Add(std::make_unique<Weapon>("кинжал", 1.5, 3.0, weaponType, 4.0, "колющий"));
+    std::cout << "-- ItemStorage<Weapon> «" << weapons.GetName() << "»: Size() = " << weapons.Size()
+              << ", IsEmpty() = " << weapons.IsEmpty() << "\n";
+    std::cout << "weapons[0].GetDamage() = " << weapons[0].GetDamage()
+              << " (weapons[0] имеет тип Weapon&, без dynamic_cast)\n";
+    EquipItem(weapons[0], "Иван");
+    std::cout << "CountEquipped() = " << weapons.CountEquipped() << ", CountAvailable() = " << weapons.CountAvailable()
+              << "\n";
+
+    // Второй тип-аргумент шаблона: Armor
+    ItemStorage<Armor> armors{ "Броня" };
+    armors.Add(std::make_unique<Armor>("щит", 4.0, 8.0, armorType, 5.0, "левая рука"));
+    armors.Add(std::make_unique<Armor>("кольчуга", 10.0, 12.0, armorType, 8.0, "корпус"));
+    const ItemStorage<Armor>& constArmors = armors;
+    std::cout << "-- ItemStorage<Armor>: Size() = " << armors.Size()
+              << ", const armors[1].GetDefense() = " << constArmors[1].GetDefense() << "\n";
+    EquipItem(armors[1], "Пётр");
+
+    // Третий тип-аргумент: сам интерфейс IEquippable
+    ItemStorage<IEquippable> common{ "Общий склад" };
+    std::cout << "-- ItemStorage<IEquippable> «" << common.GetName() << "»: IsEmpty() до переноса = " << common.IsEmpty()
+              << "\n";
+    common.TakeAll(weapons); // шаблонный метод: U = Weapon, T = IEquippable
+    common.TakeAll(armors);  // шаблонный метод: U = Armor, T = IEquippable
+    std::cout << "после TakeAll: common.Size() = " << common.Size() << ", weapons.Size() = " << weapons.Size()
+              << ", armors.Size() = " << armors.Size() << "\n";
+    std::cout << "common.CountEquipped() = " << common.CountEquipped()
+              << ", CountAvailable() = " << common.CountAvailable() << "\n";
+    const ItemStorage<IEquippable>& constCommon = common;
+    for (std::size_t i = 0; i < constCommon.Size(); ++i)
+    {
+        const IEquippable& item = constCommon[i];
+        std::cout << "  common[" << i << "]: слот «" << item.GetEquipmentSlot() << "», экипировано: "
+                  << (item.IsEquipped() ? "да" : "нет") << "\n";
+    }
+    auto released = common.ReleaseAll();
+    std::cout << "ReleaseAll(): получено " << released.size() << " предметов, common.Size() = " << common.Size()
+              << ", common.IsEmpty() = " << common.IsEmpty() << "\n";
+    // ItemStorage<QuestItem> quests{ "Квестовые" }; // не компилируется: QuestItem не реализует IEquippable
 }
 
 } // namespace
 
 int main()
 {
-    std::cout << std::fixed << std::setprecision(1);
-    DemoInterface();
-    DemoBinding();
-    DemoDynamicCast();
-    DemoConfiguration();
-    DemoExceptions();
+    std::cout << std::boolalpha << std::fixed << std::setprecision(1);
+    DemoOverload();
+    DemoOperators();
+    DemoStream();
+    DemoPercent();
+    DemoStorage();
     return 0;
 }
