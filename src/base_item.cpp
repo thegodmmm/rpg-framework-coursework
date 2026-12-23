@@ -256,4 +256,27 @@ std::string BaseItem::GetStatus() const
     return out.str();
 }
 
+bool BaseItem::operator==(const BaseItem& other) const
+{
+    return m_name == other.m_name && m_weight == other.m_weight && m_type->GetName() == other.m_type->GetName();
+}
+
+bool BaseItem::operator<(const BaseItem& other) const
+{
+    if (m_name != other.m_name)
+    {
+        return m_name < other.m_name;
+    }
+    if (m_weight != other.m_weight)
+    {
+        return m_weight < other.m_weight;
+    }
+    return m_type->GetName() < other.m_type->GetName();
+}
+
+std::ostream& operator<<(std::ostream& out, const BaseItem& item)
+{
+    return out << item.Describe();
+}
+
 } // namespace rpg

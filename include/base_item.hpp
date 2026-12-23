@@ -5,6 +5,7 @@
 
 #include "entity_type.hpp"
 
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -104,6 +105,11 @@ public:
     // Строка состояния: «меч (вес 6.0, прочность 5.0/5.0, цел)»
     [[nodiscard]] std::string GetStatus() const;
 
+    // Сравнение предметов по ключу (название, вес, тип). operator== и operator<
+    // используют один и тот же ключ, поэтому согласованы друг с другом.
+    [[nodiscard]] bool operator==(const BaseItem& other) const;
+    [[nodiscard]] bool operator<(const BaseItem& other) const;
+
 protected:
     BaseItem();
     BaseItem(std::string_view name, double weight, double strengthLimit, std::shared_ptr<EntityType> type);
@@ -129,5 +135,9 @@ private:
     bool m_broken{ false };
     std::shared_ptr<EntityType> m_type{};
 };
+
+// Свободный оператор вывода: статически выбирается по типу BaseItem,
+// а внутри вызывает виртуальный Describe() — описание настоящего типа объекта.
+std::ostream& operator<<(std::ostream& out, const BaseItem& item);
 
 } // namespace rpg
