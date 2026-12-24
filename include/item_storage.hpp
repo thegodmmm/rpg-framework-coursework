@@ -6,8 +6,10 @@
 #include "equippable.hpp"
 #include "exceptions.hpp"
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -71,15 +73,8 @@ public:
 
     [[nodiscard]] std::size_t CountEquipped() const
     {
-        std::size_t count = 0;
-        for (const auto& item : m_items)
-        {
-            if (item->IsEquipped())
-            {
-                ++count;
-            }
-        }
-        return count;
+        const auto equipped = std::ranges::count_if(m_items, [](const auto& item) { return item->IsEquipped(); });
+        return static_cast<std::size_t>(equipped);
     }
 
     [[nodiscard]] std::size_t CountAvailable() const
@@ -100,10 +95,8 @@ public:
         requires std::derived_from<U, T>
     void TakeAll(ItemStorage<U>& other)
     {
-        for (auto& item : other.ReleaseAll())
-        {
-            m_items.push_back(std::move(item));
-        }
+        // std::ranges::move переносит unique_ptr из освобождённого склада в конец этого
+        std::ranges::move(other.ReleaseAll(), std::back_inserter(m_items));
     }
 
 private:
