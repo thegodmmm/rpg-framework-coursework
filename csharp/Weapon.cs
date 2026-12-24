@@ -1,4 +1,4 @@
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 /// <summary>
 /// Оружие — наследник BaseItem с уроном и типом урона.

@@ -1,4 +1,4 @@
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 /// <summary>
 /// Броня — наследник BaseItem с защитой и слотом экипировки.
