@@ -5,31 +5,25 @@
 
 #include "base_item.hpp"
 
+#include <algorithm>
+
 namespace rpg
 {
 
 const BaseItem* FindItem(const ItemList& items, std::string_view name)
 {
-    for (const auto& item : items)
-    {
-        if (item && item->GetName() == name)
-        {
-            return item.get();
-        }
-    }
-    return nullptr;
+    const auto found = std::ranges::find_if(items, [name](const auto& item) {
+        return item && item->GetName() == name;
+    });
+    return found != items.end() ? found->get() : nullptr;
 }
 
 const BaseItem* FindItem(const ItemList& items, int inventoryNumber)
 {
-    for (const auto& item : items)
-    {
-        if (item && item->GetInventoryNumber() == inventoryNumber)
-        {
-            return item.get();
-        }
-    }
-    return nullptr;
+    const auto found = std::ranges::find_if(items, [inventoryNumber](const auto& item) {
+        return item && item->GetInventoryNumber() == inventoryNumber;
+    });
+    return found != items.end() ? found->get() : nullptr;
 }
 
 } // namespace rpg
