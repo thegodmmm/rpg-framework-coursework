@@ -22,21 +22,26 @@
   - часть 2 (C#) — `csharp/`, описание в `README-lab-06-csharp.md`;
   - отчёт — `docs/Отчёт_ЛР6.pdf` и `docs/Отчёт_ЛР6.docx`, диаграмма классов — `docs/lr6-class-diagram.png`;
   - выводы программ — `docs/output-cpp.txt`, `docs/output-csharp.txt`.
+- Лабораторная работа 7. Контейнеры, алгоритмы и лямбда-функции:
+  - часть 1 (C++) — `include/`, `src/`, описание в `README-lab-07-cpp.md`;
+  - часть 2 (C#) — `csharp/`, описание в `README-lab-07-csharp.md`;
+  - отчёт — `docs/Отчёт_ЛР7.pdf` и `docs/Отчёт_ЛР7.docx`, диаграмма классов — `docs/lr7-class-diagram.png`;
+  - выводы программ — `docs/output-cpp.txt`, `docs/output-csharp.txt`.
 
 ## Сборка и запуск
 
-### Часть 1. C# (.NET SDK 9)
+### Часть 1. C++ (g++, стандарт C++20)
 
 Из корня репозитория:
 
 ```
+g++ -std=c++20 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Iinclude src/*.cpp -o lab07
+./lab07
+```
+
+### Часть 2. C# (.NET SDK 9)
+
+```
 dotnet build csharp
 dotnet run --project csharp
-```
-
-### Часть 2. C++ (g++)
-
-```
-g++ -std=c++20 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Iinclude src/*.cpp -o lab06
-./lab06
 ```
