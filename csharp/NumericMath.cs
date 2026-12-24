@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 /// <summary>
 /// Обобщённый метод с ограничением типа (аналог шаблонной функции с концептом Numeric).

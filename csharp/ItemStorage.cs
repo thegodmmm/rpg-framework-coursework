@@ -1,4 +1,4 @@
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 /// <summary>
 /// Обобщённый склад экипируемых предметов. Ограничение where T : IEquippable —

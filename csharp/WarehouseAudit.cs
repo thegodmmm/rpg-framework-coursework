@@ -1,4 +1,4 @@
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 /// <summary>
 /// Аналог дружественного доступа в C#: internal открывает члены BaseItem всем классам

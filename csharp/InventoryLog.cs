@@ -1,4 +1,4 @@
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 /// <summary>
 /// Журнал операций инвентаря — ресурс, который освобождается явно через IDisposable.

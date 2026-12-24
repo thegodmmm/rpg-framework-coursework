@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Rpg.Lab06;
+namespace Rpg.Lab07;
 
 internal static class Program
 {
@@ -15,6 +15,13 @@ internal static class Program
         DemoInternalAccess();
         DemoGenericMethod();
         DemoGenericClass();
+        DemoContainers();
+        DemoItemAlgorithms();
+        DemoRentalAlgorithms();
+        DemoVariant();
+        DemoCapture();
+        DemoFunctionField();
+        DemoGenericLambda();
     }
 
     // Тип предмета с одним свойством: общий для всех демонстраций.
@@ -24,6 +31,31 @@ internal static class Program
         type.AddProperty(propertyName, "ед.", defaultValue, minimum, maximum);
         return type;
     }
+
+    // Фонд гильдии: список полиморфных предметов (оружие, броня, квестовый предмет).
+    private static List<BaseItem> MakeFund()
+    {
+        EntityType weaponType = MakeType("Оружие", "урон", 8.0, 0.0, 50.0);
+        EntityType armorType = MakeType("Броня", "защита", 5.0, 0.0, 30.0);
+        EntityType questType = MakeType("Квестовый предмет", "вес", 0.5, 0.0, 5.0);
+
+        return new List<BaseItem>
+        {
+            new Weapon("меч", 6.0, 5.0, weaponType, 8.0, "рубящий"),
+            new Armor("щит", 4.0, 8.0, armorType, 5.0, "левая рука"),
+            new QuestItem("ключ от подземелья", 0.5, 3.0, questType, "открывает ворота"),
+            new Armor("кольчуга", 10.0, 12.0, armorType, 8.0, "корпус"),
+        };
+    }
+
+    // Журнал выдач гильдии для демонстраций алгоритмов и лямбд.
+    private static List<Rental> MakeRentals() => new()
+    {
+        new Rental("Иванов", "меч", ItemCategory.Weapon, 0, true),
+        new Rental("Петров", "кольчуга", ItemCategory.Armor, 12, false),
+        new Rental("Сидорова", "ключ от подземелья", ItemCategory.QuestItem, 40, false),
+        new Rental("Козлов", "кинжал", ItemCategory.Weapon, 2, false),
+    };
 
     // 1. Перегрузка методов: поиск по названию и по инвентарному номеру.
     private static void DemoOverload()
@@ -151,5 +183,273 @@ internal static class Program
         List<IEquippable> released = common.ReleaseAll();
         Console.WriteLine($"ReleaseAll(): получено {released.Count} предметов, common.Count = {common.Count}, common.IsEmpty = {common.IsEmpty}");
         // var quests = new ItemStorage<QuestItem>("Квестовые"); // не компилируется: QuestItem не реализует IEquippable
+    }
+
+    // ЛР 7, п. 1. Контейнеры: массив, List, LinkedList, SortedDictionary и ReadOnlySpan.
+    private static void DemoContainers()
+    {
+        PrintHeader("6. Контейнеры: массив, List<T>, LinkedList<T>, SortedDictionary и ReadOnlySpan<T>");
+
+        Console.WriteLine("-- Rubles[] RentalRules.DailyFine: три тарифа по категориям предмета (размер известен при создании):");
+        Console.WriteLine($"  оружие: {RentalRules.FineFor(ItemCategory.Weapon)}, броня: {RentalRules.FineFor(ItemCategory.Armor)}, квестовый предмет: {RentalRules.FineFor(ItemCategory.QuestItem)}");
+
+        Console.WriteLine("-- List<BaseItem>: фонд предметов (ссылки на объекты базового и производных классов):");
+        {
+            List<BaseItem> fund = MakeFund();
+            Console.WriteLine($"  в фонде {fund.Count} предметов:");
+            foreach (BaseItem item in fund)
+            {
+                Console.WriteLine($"    {item}");
+            }
+            Console.WriteLine($"  доступ по номеру: fund[0].Name = «{fund[0].Name}»");
+        }
+
+        Console.WriteLine("-- LinkedList<string> waitlist: очередь на редкий предмет «Клинок Зари»:");
+        var waitlist = new LinkedList<string>(new[] { "Иванов", "Петров", "Сидорова" });
+        Console.WriteLine($"  стартовая очередь: {string.Join(" ", waitlist)}");
+        LinkedListNode<string>? petrov = waitlist.Find("Петров");
+        if (petrov is not null)
+        {
+            waitlist.Remove(petrov); // найденный узел удаляется без сдвига остальных элементов
+        }
+        Console.WriteLine($"  после Find + Remove (Петров передумал): {string.Join(" ", waitlist)}");
+        waitlist.AddLast("Козлов");
+        Console.WriteLine($"  после AddLast (Козлов встал в конец): {string.Join(" ", waitlist)}");
+
+        Console.WriteLine("-- SortedDictionary<string, Rubles> debts: долги по фамилии (поиск по ключу и обход по алфавиту):");
+        var debts = new SortedDictionary<string, Rubles>
+        {
+            ["Петров"] = new Rubles(120),
+            ["Иванов"] = new Rubles(30),
+        };
+        // В отличие от std::map operator[], индексатор SortedDictionary при отсутствии ключа бросает
+        // KeyNotFoundException, поэтому элемент добавляется явным присваиванием
+        debts["Сидорова"] = new Rubles(15);
+        Console.WriteLine($"  debts.ContainsKey(\"Петров\") = {debts.ContainsKey("Петров")}, debts.ContainsKey(\"Козлов\") = {debts.ContainsKey("Козлов")}");
+        foreach (KeyValuePair<string, Rubles> entry in debts)
+        {
+            Console.WriteLine($"  {entry.Key}: {entry.Value}");
+        }
+
+        Console.WriteLine("-- ReadOnlySpan<Rubles>: одна функция TotalFines для массива, списка (через CollectionsMarshal) и их части:");
+        Rubles[] fines = { RentalRules.FineFor(ItemCategory.Weapon) * 12, RentalRules.FineFor(ItemCategory.Armor) * 5, RentalRules.FineFor(ItemCategory.QuestItem) * 40 };
+        Console.WriteLine($"  fines: {fines[0]}, {fines[1]}, {fines[2]}");
+        Console.WriteLine($"  TotalFines(fines) = {RentalRules.TotalFines(fines)}");
+        Console.WriteLine($"  TotalFines(fines.AsSpan(0, 2)) = {RentalRules.TotalFines(fines.AsSpan(0, 2))}");
+        Console.WriteLine($"  TotalFines(RentalRules.DailyFine) = {RentalRules.TotalFines(RentalRules.DailyFine)}");
+    }
+
+    // ЛР 7, пп. 2 и 4. Алгоритмы LINQ и List<T> над фондом предметов; условия и сравнения — лямбды.
+    private static void DemoItemAlgorithms()
+    {
+        PrintHeader("7. Алгоритмы над фондом: MinBy, MaxBy, FirstOrDefault, Any, ToList, Where, Sort, RemoveAll");
+        List<BaseItem> fund = MakeFund();
+        fund[1].Wear(8.0); // щит изношен до предела и сломан
+
+        Console.WriteLine("-- Состав фонда (щит сломан):");
+        foreach (BaseItem item in fund)
+        {
+            Console.WriteLine($"  {item}");
+        }
+
+        Console.WriteLine("-- MinBy / MaxBy с лямбдой-селектором по весу:");
+        BaseItem? lightest = ItemAlgorithms.LightestItem(fund);
+        BaseItem? heaviest = ItemAlgorithms.HeaviestItem(fund);
+        if (lightest is not null)
+        {
+            Console.WriteLine($"  самый лёгкий: «{lightest.Name}» (вес {lightest.Weight:F1})");
+        }
+        if (heaviest is not null)
+        {
+            Console.WriteLine($"  самый тяжёлый: «{heaviest.Name}» (вес {heaviest.Weight:F1})");
+        }
+
+        BaseItem? broken = ItemAlgorithms.FindFirstBroken(fund);
+        Console.WriteLine("-- FirstOrDefault (первый сломанный) и Any (есть ли сломанные):");
+        Console.WriteLine($"  FindFirstBroken: {broken?.Describe() ?? "не найден"}");
+        Console.WriteLine($"  HasBroken = {ItemAlgorithms.HasBroken(fund)}");
+
+        List<BaseItem> copies = ItemAlgorithms.CopyFund(fund);
+        Console.WriteLine($"-- ToList: копия фонда из ссылок ({copies.Count} шт.): {string.Join(" ", copies.Select(item => $"«{item.Name}»"))}");
+
+        List<BaseItem> brokenCopies = ItemAlgorithms.CopyBroken(fund);
+        Console.WriteLine($"-- Where + ToList: подборка только сломанных ({brokenCopies.Count} шт.): {string.Join(" ", brokenCopies.Select(item => $"«{item.Name}»"))}");
+
+        List<string> powerful = ItemAlgorithms.NamesWithPowerAbove(fund, 5.0);
+        Console.WriteLine($"-- Where + Select: названия предметов с силой > 5.0: {string.Join(" ", powerful)}");
+
+        ItemAlgorithms.SortByPower(fund);
+        Console.WriteLine("-- List<T>.Sort с лямбдой-компаратором (по силе, при равенстве — по названию):");
+        foreach (BaseItem item in fund)
+        {
+            Console.WriteLine($"  «{item.Name}»: сила {item.Power:F1}");
+        }
+
+        // copies и brokenCopies больше не используются: ниже список изменяется
+        int removed = ItemAlgorithms.RemoveBroken(fund);
+        Console.WriteLine($"-- RemoveAll (аналог remove_if + erase): удалено сломанных {removed}, в фонде осталось {fund.Count}:");
+        foreach (BaseItem item in fund)
+        {
+            Console.WriteLine($"  «{item.Name}»");
+        }
+    }
+
+    // ЛР 7, пп. 2 и 4. Алгоритмы LINQ и List<T> над журналом выдач.
+    private static void DemoRentalAlgorithms()
+    {
+        PrintHeader("8. Алгоритмы над журналом выдач: Sort, Where/Select, FindAll, ConvertAll, Any, MaxBy, RemoveAll");
+        List<Rental> rentals = MakeRentals();
+
+        Console.WriteLine("-- Исходный журнал выдач (List<Rental>):");
+        foreach (Rental rental in rentals)
+        {
+            Console.WriteLine($"  {rental}");
+        }
+
+        rentals.Sort((left, right) => left.OverdueDays.CompareTo(right.OverdueDays));
+        Console.WriteLine("-- List<T>.Sort по дням просрочки (правило сравнения — лямбда):");
+        foreach (Rental rental in rentals)
+        {
+            Console.WriteLine($"  {rental}");
+        }
+
+        List<string> debtorNames = rentals
+            .Where(rental => !rental.Returned && rental.OverdueDays > 10)
+            .Select(rental => rental.Borrower)
+            .ToList();
+        Console.WriteLine($"-- Where + Select: должники с просрочкой больше 10 дней: {string.Join(" ", debtorNames)}");
+
+        List<Rental> overdue = rentals.FindAll(rental => rental.OverdueDays > 0 && !rental.Returned);
+        Console.WriteLine($"-- FindAll: невозвращённые просроченные выдачи ({overdue.Count} шт.):");
+        foreach (Rental rental in overdue)
+        {
+            Console.WriteLine($"  {rental}");
+        }
+
+        List<Rubles> fines = rentals.ConvertAll(rental => RentalRules.FineFor(rental.Category) * rental.OverdueDays);
+        Console.WriteLine($"-- ConvertAll: штраф по каждой выдаче: {string.Join(" ", fines)}");
+        Console.WriteLine($"  TotalFines(fines) = {RentalRules.TotalFines(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(fines))}");
+
+        bool callNeeded = rentals.Any(rental => rental.OverdueDays > 30);
+        Console.WriteLine($"-- Any: есть ли просрочка больше 30 дней: {callNeeded}");
+
+        Rental? mostLate = rentals.MaxBy(rental => rental.OverdueDays);
+        if (mostLate is not null)
+        {
+            Console.WriteLine($"-- MaxBy: самая долгая просрочка — {mostLate}");
+        }
+
+        int removed = rentals.RemoveAll(rental => rental.Returned);
+        Console.WriteLine($"-- RemoveAll: убраны возвращённые выдачи ({removed}), осталось {rentals.Count}:");
+        foreach (Rental rental in rentals)
+        {
+            Console.WriteLine($"  {rental}");
+        }
+    }
+
+    // ЛР 7, п. 3. Аналог std::variant: абстрактная запись Payment и switch-выражение.
+    private static void DemoVariant()
+    {
+        PrintHeader("9. Аналог std::variant: оплата штрафа наличными, картой или списанием; switch-выражение");
+        List<Payment> payments = new()
+        {
+            new Cash(new Rubles(120)),
+            new Card(new Rubles(400), "4421"),
+            new Waiver("сотрудник гильдии"),
+        };
+
+        Console.WriteLine("-- PaymentInfo.Describe(payment) — switch-выражение по фактическому типу:");
+        foreach (Payment payment in payments)
+        {
+            Console.WriteLine($"  {PaymentInfo.Describe(payment)}");
+        }
+
+        Rubles paid = new(0);
+        foreach (Payment payment in payments)
+        {
+            paid += PaymentInfo.PaidAmount(payment);
+        }
+        Console.WriteLine($"-- оплачено деньгами: {paid}");
+        if (payments[0] is Cash cash)
+        {
+            Console.WriteLine($"-- payments[0] is Cash cash -> наличные {cash.Amount}");
+        }
+        Console.WriteLine($"-- payments[0] is Waiver: {payments[0] is Waiver}");
+        Console.WriteLine("В C# нет std::visit и проверки полноты вариантов: switch-выражение требует ветку _ (иначе предупреждение компилятора).");
+    }
+
+    // ЛР 7, п. 5. Захват переменных в лямбда-функциях.
+    private static void DemoCapture()
+    {
+        PrintHeader("10. Лямбда-функции: захват локальной переменной и неявный захват this");
+        List<Rental> rentals = MakeRentals();
+
+        int limit = 10;
+        Func<Rental, bool> byReference = rental => rental.OverdueDays > limit;
+        limit = 30;
+
+        int count = rentals.Count(byReference);
+        Console.WriteLine($"-- После создания лямбды значение limit изменено: 10 -> {limit}");
+        Console.WriteLine($"  лямбда rental => rental.OverdueDays > limit видит текущее значение 30: Count = {count}");
+        Console.WriteLine("  в C# лямбда захватывает переменную по ссылке (замыкание), копии значения как в C++ [limit] нет:");
+        Console.WriteLine($"  после limit = 30 лямбда видит 30 и даёт 1 (Сидорова 40), а не 2, как C++ [limit] с копией 10.");
+
+        var registry = new RentalRegistry(3, rentals);
+        Console.WriteLine($"-- неявный захват this в RentalRegistry.CountDebtors(): льготных дней {registry.GraceDays}, должников {registry.CountDebtors()}");
+    }
+
+    // ЛР 7, п. 6. Func<int, Rubles> в поле: правило штрафа задаётся лямбдой и заменяется другой лямбдой.
+    private static void DemoFunctionField()
+    {
+        PrintHeader("11. Func<int, Rubles> в поле: правило штрафа задаётся лямбдой и заменяется другой лямбдой");
+        var calculator = new FineCalculator(days => new Rubles(10) * days);
+        Console.WriteLine("-- Правило «10 руб. за день просрочки» (лямбда в конструкторе):");
+        Console.WriteLine($"  FineFor(12) = {calculator.FineFor(12)}");
+
+        calculator.Policy = days => days * 5 <= 100 ? new Rubles(5) * days : new Rubles(100);
+        Console.WriteLine("-- После замены Policy: правило «5 руб. в день, но не больше 100 руб.» (другая лямбда):");
+        Console.WriteLine($"  FineFor(12) = {calculator.FineFor(12)}");
+        Console.WriteLine($"  FineFor(40) = {calculator.FineFor(40)}");
+    }
+
+    // ЛР 7, п. 7. Аналог обобщённой лямбды: обобщённые локальная функция и метод.
+    private static void DemoGenericLambda()
+    {
+        PrintHeader("12. Аналог обобщённой лямбды: обобщённые локальная функция и метод");
+        List<Rubles> fines = new() { new Rubles(180), new Rubles(50), new Rubles(200) };
+        var waitlist = new LinkedList<string>(new[] { "Иванов", "Сидорова", "Козлов" });
+        Rubles[] dailyFine = RentalRules.DailyFine;
+
+        // Обобщённая локальная функция: в C# у лямбд нет своих параметров типа, поэтому обобщение выносится в функцию
+        void PrintAll<T>(IEnumerable<T> collection)
+        {
+            foreach (T element in collection)
+            {
+                Console.Write($"{element}; ");
+            }
+            Console.WriteLine();
+        }
+
+        Console.WriteLine("-- Одна обобщённая функция PrintAll<T>(IEnumerable<T>) для трёх контейнеров:");
+        Console.Write("  List<Rubles>: ");
+        PrintAll(fines);
+        Console.Write("  LinkedList<string>: ");
+        PrintAll(waitlist);
+        Console.Write("  Rubles[]: ");
+        PrintAll(dailyFine);
+
+        Console.WriteLine("-- Обобщённый метод PrintVector<T>(IReadOnlyList<T>) — только списки:");
+        Console.Write("  PrintVector(fines): ");
+        PrintVector(fines);
+    }
+
+    // Обобщённый метод: аналог шаблонной лямбды C++20 []<typename T>(const std::vector<T>&)
+    private static void PrintVector<T>(IReadOnlyList<T> values)
+    {
+        foreach (T value in values)
+        {
+            Console.Write($"{value}; ");
+        }
+        Console.WriteLine();
     }
 }

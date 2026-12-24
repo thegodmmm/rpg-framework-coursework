@@ -5,8 +5,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <RootNamespace>Rpg.Lab06</RootNamespace>
-    <AssemblyName>Lab06</AssemblyName>
+    <RootNamespace>Rpg.Lab07</RootNamespace>
+    <AssemblyName>Lab07</AssemblyName>
   </PropertyGroup>
 
 </Project>
